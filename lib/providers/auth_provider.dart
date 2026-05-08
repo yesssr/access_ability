@@ -1,7 +1,7 @@
 // Tujuan: State auth Riverpod, inisialisasi sesi, role redirect signal, register/login/logout, dan update profil user.
 // Caller: app router, auth screens, profile screen.
 // Dependensi: AuthRepository via app_providers.
-// Main Functions: AuthNotifier.initialize/login/registerUser/registerProvider/updateCurrentUser/logout/clearFieldError/clearErrors.
+// Main Functions: AuthNotifier.initialize/login/loginWithGoogleMobile/registerUser/registerProvider/updateCurrentUser/logout/clearFieldError/clearErrors.
 // Side Effects: Memicu HTTP auth/profile melalui repository dan update state UI; registrasi provider sukses tidak langsung membuat sesi login aktif, dan operasi auth menjaga state initialized agar router tidak melempar user ke landing saat error backend terjadi.
 
 import 'dart:io';
@@ -72,6 +72,27 @@ class AuthNotifier extends StateNotifier<AuthState> {
     final repo = ref.read(authRepositoryProvider);
     try {
       final user = await repo.login(email, password);
+      state = AuthState(user: user, initialized: true, loading: false);
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        loading: false,
+        initialized: true,
+        error: repo.parseError(e),
+      );
+      return false;
+    }
+  }
+
+  Future<bool> loginWithGoogleMobile() async {
+    state = state.copyWith(
+      loading: true,
+      initialized: true,
+      clearError: true,
+    );
+    final repo = ref.read(authRepositoryProvider);
+    try {
+      final user = await repo.loginWithGoogleMobile();
       state = AuthState(user: user, initialized: true, loading: false);
       return true;
     } catch (e) {

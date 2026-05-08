@@ -1,15 +1,13 @@
 // Tujuan: Menangani login dengan tampilan yang lebih modern, fokus, konsisten dengan landing page mobile, dan lebih nyaman dipakai.
 // Caller: GoRouter route /auth/login.
-// Dependensi: AuthProvider, AuthRepository, GoRouter, url_launcher, AppPage/AppSectionCard, auth_ui, AppTheme.
+// Dependensi: AuthProvider, GoRouter, AppPage/AppSectionCard, auth_ui, AppTheme.
 // Main Functions: initState, _submit, _loginWithGoogle, _validateEmail, _validatePassword, build.
-// Side Effects: Membersihkan error auth lama saat screen dibuka, request login atau membuka OAuth URL, membuka screen auth terkait dengan push, lalu navigasi ke dashboard yang sesuai role saat login sukses.
+// Side Effects: Membersihkan error auth lama saat screen dibuka, request login email/password atau Google Sign-In native mobile, lalu navigasi ke dashboard yang sesuai role saat login sukses.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:url_launcher/url_launcher.dart';
 
-import '../../providers/app_providers.dart';
 import '../../providers/auth_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/auth_ui.dart';
@@ -70,19 +68,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _loginWithGoogle() async {
-    try {
-      final url = await ref.read(authRepositoryProvider).getGoogleAuthUrl();
-      if (url.isNotEmpty) {
-        await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
-      }
-    } catch (_) {
-      if (!mounted) {
-        return;
-      }
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Gagal membuka Google OAuth URL')),
-      );
+    final ok = await ref.read(authProvider.notifier).loginWithGoogleMobile();
+    if (!mounted || !ok) {
+      return;
     }
+    context.go(_dashboardPathForRole(ref.read(authProvider).user?.role));
   }
 
   String? _validateEmail(String? value) {
@@ -173,9 +163,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                   const SizedBox(height: 18),
                   OutlinedButton.icon(
-                    onPressed: _loginWithGoogle,
+                    onPressed: authState.loading ? null : _loginWithGoogle,
                     icon: const Icon(Icons.language_rounded),
-                    label: const Text('Lanjutkan dengan Google'),
+                    label: Text(
+                      authState.loading
+                          ? 'Memproses Google...'
+                          : 'Lanjutkan dengan Google',
+                    ),
                   ),
                   const SizedBox(height: 18),
                   const Row(

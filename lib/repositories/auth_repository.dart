@@ -1,7 +1,7 @@
 // Tujuan: Koordinasi auth service dengan secure/local storage dan parsing error backend.
 // Caller: AuthProvider dan UserProfileScreen.
 // Dependensi: AuthService, AppSecureStorage, Dio error payload.
-// Main Functions: login, registerUser, registerProvider, updateCurrentUser, logout, parseError/parseFieldErrors.
+// Main Functions: login, loginWithGoogleMobile, registerUser, registerProvider, updateCurrentUser, logout, parseError/parseFieldErrors.
 // Side Effects: Simpan/hapus token secure storage dan user/provider SharedPreferences; registrasi provider tidak lagi mengaktifkan sesi login otomatis dan memetakan error field backend ke UI form.
 
 import 'dart:io';
@@ -24,6 +24,13 @@ class AuthRepository {
 
   Future<User> login(String email, String password) async {
     final result = await _service.login(email: email, password: password);
+    await _secureStorage.saveToken(result.token);
+    await _service.saveUser(result.user);
+    return result.user;
+  }
+
+  Future<User> loginWithGoogleMobile() async {
+    final result = await _service.loginWithGoogleMobile();
     await _secureStorage.saveToken(result.token);
     await _service.saveUser(result.user);
     return result.user;

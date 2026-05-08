@@ -1,8 +1,8 @@
-// Tujuan: Menentukan base URL API yang dipakai mobile app, termasuk normalisasi localhost agar sesuai emulator Android saat development.
-// Caller: ApiClient saat membangun Dio BaseOptions.
+// Tujuan: Menentukan konfigurasi environment yang dipakai mobile app, termasuk base URL API dan client ID untuk integrasi Google Sign-In.
+// Caller: ApiClient, AuthService, dan service lain yang butuh konfigurasi runtime.
 // Dependensi: flutter_dotenv, flutter foundation platform helpers.
-// Main Functions: EnvConfig.apiBaseUrl.
-// Side Effects: Tidak ada; hanya memilih URL backend yang tepat untuk runtime aktif.
+// Main Functions: EnvConfig.apiBaseUrl, EnvConfig.googleWebClientId, EnvConfig.googleIosClientId.
+// Side Effects: Tidak ada; hanya memilih nilai konfigurasi runtime yang tepat.
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
@@ -20,6 +20,18 @@ class EnvConfig {
         defaultTargetPlatform == TargetPlatform.android &&
         value.contains('://localhost')) {
       return value.replaceFirst('://localhost', '://10.0.2.2');
+    }
+    return value;
+  }
+
+  static String get googleWebClientId {
+    return dotenv.env['GOOGLE_WEB_CLIENT_ID']?.trim() ?? '';
+  }
+
+  static String? get googleIosClientId {
+    final value = dotenv.env['GOOGLE_IOS_CLIENT_ID']?.trim();
+    if (value == null || value.isEmpty) {
+      return null;
     }
     return value;
   }

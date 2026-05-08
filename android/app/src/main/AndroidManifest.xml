@@ -10,6 +10,7 @@ Side Effects: Mengizinkan aplikasi meminta akses kamera saat user memilih ambil 
     <application
         android:label="access_ability"
         android:name="${applicationName}"
+        android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher">
         <activity
             android:name=".MainActivity"

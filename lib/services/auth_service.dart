@@ -1,16 +1,18 @@
 // Tujuan: Adapter auth/profile user dan persistence token/user/provider lokal.
 // Caller: AuthRepository.
-// Dependensi: ApiClient, SharedPreferences, Dio multipart, User/ProviderProfile model.
-// Main Functions: login, registerUser, registerProvider, getGoogleAuthUrl, updateCurrentUser, save/load/clear user.
-// Side Effects: HTTP auth/profile, multipart upload registrasi provider dengan kontrak field yang disamakan ke payload web aktif dan menghindari field kosong yang ditolak validator backend, read/write SharedPreferences.
+// Dependensi: ApiClient, SharedPreferences, Dio multipart, Google Sign-In SDK, EnvConfig, User/ProviderProfile model.
+// Main Functions: login, loginWithGoogleMobile, registerUser, registerProvider, getGoogleAuthUrl, updateCurrentUser, save/load/clear user.
+// Side Effects: HTTP auth/profile, native Google Sign-In lalu POST idToken ke backend mobile OAuth endpoint, multipart upload registrasi provider dengan kontrak field yang disamakan ke payload web aktif dan menghindari field kosong yang ditolak validator backend, read/write SharedPreferences.
 
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../config/env_config.dart';
 import '../models/provider.dart';
 import '../models/user.dart';
 import 'api_client.dart';
@@ -19,6 +21,8 @@ class AuthService {
   AuthService(this._apiClient);
 
   final ApiClient _apiClient;
+  final GoogleSignIn _googleSignIn = GoogleSignIn.instance;
+  bool _googleSignInInitialized = false;
 
   void _debugLog(String message) {
     if (kDebugMode) {
@@ -35,9 +39,23 @@ class AuthService {
         return 'Email atau password tidak sesuai.';
       case 'Account is inactive':
         return 'Akun ini sedang tidak aktif.';
+      case 'Email already registered with password. Please login with password or use different email.':
+        return 'Email Google ini sudah terdaftar dengan password. Silakan masuk dengan email dan password.';
       default:
         return normalized;
     }
+  }
+
+  String _friendlyGoogleSignInError(Object error) {
+    if (error is GoogleSignInException) {
+      return switch (error.code) {
+        GoogleSignInExceptionCode.canceled => 'Login Google dibatalkan.',
+        _ => error.description == null || error.description!.trim().isEmpty
+            ? 'Login Google gagal. Coba lagi.'
+            : 'Login Google gagal: ${error.description}',
+      };
+    }
+    return error.toString();
   }
 
   String _describeMultipart(FormData formData) {
@@ -66,6 +84,131 @@ class AuthService {
     final token = (data['token'] ?? '').toString();
     final user = User.fromJson(data['user'] as Map<String, dynamic>);
     return (token: token, user: user);
+  }
+
+  Future<void> _ensureGoogleSignInInitialized() async {
+    if (_googleSignInInitialized) {
+      return;
+    }
+
+    final serverClientId = EnvConfig.googleWebClientId;
+    if (serverClientId.isEmpty) {
+      throw Exception(
+        'GOOGLE_WEB_CLIENT_ID belum diatur di .env aplikasi mobile.',
+      );
+    }
+
+    String? clientId;
+    if (!kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.iOS ||
+            defaultTargetPlatform == TargetPlatform.macOS)) {
+      clientId = EnvConfig.googleIosClientId;
+      if (clientId == null || clientId.isEmpty) {
+        throw Exception(
+          'GOOGLE_IOS_CLIENT_ID belum diatur. Google Sign-In native iOS belum siap.',
+        );
+      }
+    }
+
+    await _googleSignIn.initialize(
+      clientId: clientId,
+      serverClientId: serverClientId,
+    );
+    _googleSignInInitialized = true;
+  }
+
+  Future<({String token, User user})> loginWithGoogleMobile() async {
+    await _ensureGoogleSignInInitialized();
+
+    if (!_googleSignIn.supportsAuthenticate()) {
+      _debugLog(
+        'loginWithGoogleMobile unsupported -> platform=$defaultTargetPlatform, kIsWeb=$kIsWeb',
+      );
+      throw Exception(
+        'Google Sign-In native belum didukung pada perangkat ini.',
+      );
+    }
+
+    late final GoogleSignInAccount account;
+    try {
+      account = await _googleSignIn.authenticate();
+    } catch (error) {
+      _debugLog('loginWithGoogleMobile GoogleSignIn error -> $error');
+      throw Exception(_friendlyGoogleSignInError(error));
+    }
+
+    final idToken = account.authentication.idToken;
+    if (idToken == null || idToken.isEmpty) {
+      _debugLog(
+        'loginWithGoogleMobile missing idToken -> email=${account.email}, displayName=${account.displayName}',
+      );
+      throw Exception('Google tidak mengembalikan ID token yang valid.');
+    }
+
+    _debugLog(
+      'loginWithGoogleMobile request -> baseUrl=${_apiClient.dio.options.baseUrl}, '
+      'endpoint=/api/v1/auth/google/mobile, email=${account.email}, '
+      'idTokenPrefix=${idToken.substring(0, idToken.length > 24 ? 24 : idToken.length)}...',
+    );
+
+    late final Response<dynamic> response;
+    try {
+      response = await _apiClient.dio.post(
+        '/api/v1/auth/google/mobile',
+        data: {'idToken': idToken},
+      );
+    } on DioException catch (error) {
+      _debugLog(
+        'loginWithGoogleMobile DioException -> status=${error.response?.statusCode}, '
+        'data=${error.response?.data}, message=${error.message}',
+      );
+      rethrow;
+    } catch (error) {
+      _debugLog('loginWithGoogleMobile unexpected error -> $error');
+      rethrow;
+    }
+
+    _debugLog(
+      'loginWithGoogleMobile response -> status=${response.statusCode}, data=${response.data}',
+    );
+
+    final payload = response.data;
+    if (payload is! Map<String, dynamic>) {
+      _debugLog(
+        'loginWithGoogleMobile invalid payload type -> runtimeType=${payload.runtimeType}',
+      );
+      throw DioException(
+        requestOptions: response.requestOptions,
+        response: response,
+        message: 'Respons login Google tidak valid',
+      );
+    }
+
+    final data = payload['data'];
+    if (payload['success'] != true || data is! Map<String, dynamic>) {
+      throw DioException(
+        requestOptions: response.requestOptions,
+        response: response,
+        message: (payload['message'] ?? 'Login Google tidak berhasil')
+            .toString(),
+      );
+    }
+
+    final token = (data['token'] ?? '').toString();
+    final userJson = data['user'];
+    if (token.isEmpty || userJson is! Map<String, dynamic>) {
+      _debugLog(
+        'loginWithGoogleMobile incomplete response -> tokenEmpty=${token.isEmpty}, '
+        'userJsonType=${userJson.runtimeType}',
+      );
+      throw DioException(
+        requestOptions: response.requestOptions,
+        response: response,
+        message: 'Data login Google dari backend belum lengkap',
+      );
+    }
+
+    return (token: token, user: User.fromJson(userJson));
   }
 
   Future<({String token, User user})> registerUser({
@@ -215,8 +358,26 @@ class AuthService {
 
   Future<String> getGoogleAuthUrl() async {
     final response = await _apiClient.dio.get('/api/v1/auth/google/url');
-    return (response.data['data']?['url'] ?? response.data['url'] ?? '')
-        .toString();
+    final payload = response.data;
+    if (payload is Map<String, dynamic>) {
+      final data = payload['data'];
+      if (data is Map<String, dynamic>) {
+        final authUrl = data['authUrl'] ?? data['url'];
+        if (authUrl != null && authUrl.toString().trim().isNotEmpty) {
+          return authUrl.toString();
+        }
+      }
+
+      final fallbackUrl = payload['authUrl'] ?? payload['url'];
+      if (fallbackUrl != null && fallbackUrl.toString().trim().isNotEmpty) {
+        return fallbackUrl.toString();
+      }
+    }
+    throw DioException(
+      requestOptions: response.requestOptions,
+      response: response,
+      message: 'URL login Google tidak tersedia dari backend',
+    );
   }
 
   Future<User> updateCurrentUser({
@@ -303,6 +464,12 @@ class AuthService {
   }
 
   String parseDioError(Object error) {
+    if (error is Exception && error is! DioException) {
+      final message = error.toString().replaceFirst('Exception: ', '').trim();
+      if (message.isNotEmpty) {
+        return message;
+      }
+    }
     if (error is DioException) {
       final data = error.response?.data;
       if (data is Map<String, dynamic>) {

@@ -2,11 +2,11 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <!--
-Tujuan: Konfigurasi metadata iOS app termasuk izin akses kamera dan galeri untuk flow upload mobile-native.
+Tujuan: Konfigurasi metadata iOS app termasuk nama tampilan "Access Ability" serta izin akses kamera, galeri, dan lokasi saat ini untuk flow upload dan pemilihan titik booking.
 Caller: iOS runtime dan build system Flutter.
-Dependensi: Runner app bundle, image_picker, capability kamera/foto iOS.
-Main Functions: Deklarasi bundle metadata dan privacy usage descriptions.
-Side Effects: Mengizinkan iOS menampilkan prompt izin kamera dan galeri saat user memilih ambil foto atau memilih gambar.
+Dependensi: Runner app bundle, image_picker, geolocator, capability kamera/foto/lokasi iOS.
+Main Functions: Deklarasi bundle metadata, display name, dan privacy usage descriptions.
+Side Effects: Mengizinkan iOS menampilkan prompt izin kamera, galeri, dan lokasi saat user memilih ambil foto, memilih gambar, atau meminta posisi GPS terkini, serta menampilkan nama aplikasi yang lebih ramah di home screen iOS.
 -->
 <dict>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
@@ -22,7 +22,7 @@ Side Effects: Mengizinkan iOS menampilkan prompt izin kamera dan galeri saat use
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>access_ability</string>
+	<string>Access Ability</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -66,6 +66,8 @@ Side Effects: Mengizinkan iOS menampilkan prompt izin kamera dan galeri saat use
 	<string>Galeri digunakan untuk memilih foto profil dan dokumen gambar dari perangkat Anda.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Aplikasi memerlukan akses foto untuk menggunakan gambar yang dipilih dalam profil dan dokumen provider.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Lokasi digunakan untuk membantu Anda memilih titik booking di peta dan mengambil posisi saat ini dari perangkat.</string>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>

@@ -1,14 +1,16 @@
 <!--
-Tujuan: Konfigurasi Android app manifest untuk akses activity utama dan capability perangkat seperti kamera.
+Tujuan: Konfigurasi Android app manifest untuk akses activity utama, label aplikasi publik "Access Ability", dan capability perangkat seperti kamera serta lokasi GPS saat ini.
 Caller: Android runtime dan build system Flutter.
 Dependensi: MainActivity, Flutter embedding, permission android.
-Main Functions: Deklarasi application, activity launcher, query intent, dan permission kamera.
-Side Effects: Mengizinkan aplikasi meminta akses kamera saat user memilih ambil foto dari perangkat.
+Main Functions: Deklarasi application, activity launcher, query intent, permission kamera/lokasi, dan label aplikasi Android.
+Side Effects: Mengizinkan aplikasi meminta akses kamera saat user memilih ambil foto dari perangkat, akses lokasi saat user memilih titik booking dari GPS perangkat, dan menampilkan nama aplikasi yang lebih ramah di launcher Android.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <application
-        android:label="access_ability"
+        android:label="Access Ability"
         android:name="${applicationName}"
         android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher">

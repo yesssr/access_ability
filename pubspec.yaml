@@ -1,3 +1,9 @@
+# Tujuan: Mendefinisikan metadata aplikasi dan dependensi Flutter untuk ACCESS-ABILITY termasuk peta OpenStreetMap dan GPS lokasi saat ini.
+# Caller: Flutter toolchain (`flutter pub get`, build, analyze, run).
+# Dependensi: SDK Flutter/Dart dan plugin pihak ketiga seperti Riverpod, Dio, flutter_map, geolocator.
+# Main Functions: Deklarasi package metadata, dependency graph, dan asset bundle.
+# Side Effects: Menentukan plugin native yang akan digenerate ke Android/iOS saat dependency diunduh.
+
 name: access_ability
 description: "ACCESS-ABILITY mobile client application."
 publish_to: "none"
@@ -23,6 +29,9 @@ dependencies:
   google_sign_in: ^7.2.0
   hive: ^2.2.3
   hive_flutter: ^1.1.0
+  flutter_map: ^8.3.0
+  latlong2: ^0.9.1
+  geolocator: ^14.0.2
 
 dev_dependencies:
   flutter_test:

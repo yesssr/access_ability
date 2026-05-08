@@ -1,8 +1,8 @@
-// Tujuan: Menampilkan detail provider yang isinya mengikuti website, termasuk summary provider, sertifikasi, kategori layanan, ulasan terbaru, dan jadwal tersedia dengan format waktu yang mudah dipahami.
+// Tujuan: Menampilkan detail provider yang isinya mengikuti website, termasuk summary provider, sertifikasi, kategori layanan, ulasan terbaru, dan jadwal tersedia dengan format waktu yang mudah dipahami dalam alur mobile yang lebih bersih.
 // Caller: GoRouter /providers/:id.
 // Dependensi: providerDetailProvider, ProviderRepository, AppFormatters, AppPage/AppSectionCard/AppStatusPill, AppTheme.
 // Main Functions: ProviderDetailScreen.build, _availabilityDayLabel, _availabilityItems.
-// Side Effects: Fetch detail provider, fetch review provider, dan navigasi ke flow booking.
+// Side Effects: Fetch detail provider, fetch review provider, dan navigasi ke flow booking tanpa mengganti halaman asal.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -55,23 +55,6 @@ class ProviderDetailScreen extends ConsumerWidget {
               return ListView(
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
                 children: [
-                  Row(
-                    children: [
-                      TextButton.icon(
-                        onPressed: () => Navigator.of(context).maybePop(),
-                        icon: const Icon(Icons.arrow_back_rounded),
-                        label: const Text('Kembali ke daftar provider'),
-                      ),
-                      const Spacer(),
-                      FilledButton(
-                        onPressed: () => context.go(
-                          '/booking/new?providerId=${provider.id}',
-                        ),
-                        child: const Text('Lanjut Booking'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
                   LayoutBuilder(
                     builder: (context, constraints) {
                       final stacked = constraints.maxWidth < 860;
@@ -230,7 +213,7 @@ class ProviderDetailScreen extends ConsumerWidget {
                           SizedBox(
                             width: double.infinity,
                             child: FilledButton(
-                              onPressed: () => context.go(
+                              onPressed: () => context.push(
                                 '/booking/new?providerId=${provider.id}',
                               ),
                               child: const Text('Pesan layanan'),

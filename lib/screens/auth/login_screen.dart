@@ -1,4 +1,4 @@
-// Tujuan: Menangani login dengan tampilan yang lebih modern, fokus, konsisten dengan landing page mobile, dan lebih nyaman dipakai.
+// Tujuan: Menangani login dengan tampilan yang lebih modern, fokus, konsisten dengan landing page mobile, lebih nyaman dipakai, dan mempertahankan CTA utama tetap full-width di layar mobile.
 // Caller: GoRouter route /auth/login.
 // Dependensi: AuthProvider, GoRouter, AppPage/AppSectionCard, auth_ui, AppTheme.
 // Main Functions: initState, _submit, _loginWithGoogle, _validateEmail, _validatePassword, build.
@@ -162,13 +162,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ],
                   ),
                   const SizedBox(height: 18),
-                  OutlinedButton.icon(
-                    onPressed: authState.loading ? null : _loginWithGoogle,
-                    icon: const Icon(Icons.language_rounded),
-                    label: Text(
-                      authState.loading
-                          ? 'Memproses Google...'
-                          : 'Lanjutkan dengan Google',
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: authState.loading ? null : _loginWithGoogle,
+                      icon: const Icon(Icons.language_rounded),
+                      label: Text(
+                        authState.loading
+                            ? 'Memproses Google...'
+                            : 'Lanjutkan dengan Google',
+                      ),
                     ),
                   ),
                   const SizedBox(height: 18),
@@ -225,14 +228,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     AuthErrorPanel(message: authState.error!),
                   ],
                   const SizedBox(height: 18),
-                  FilledButton.icon(
-                    onPressed: authState.loading ? null : _submit,
-                    icon: Icon(
-                      authState.loading
-                          ? Icons.sync_rounded
-                          : Icons.login_rounded,
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: authState.loading ? null : _submit,
+                      icon: Icon(
+                        authState.loading
+                            ? Icons.sync_rounded
+                            : Icons.login_rounded,
+                      ),
+                      label: Text(authState.loading ? 'Memproses...' : 'Masuk'),
                     ),
-                    label: Text(authState.loading ? 'Memproses...' : 'Masuk'),
                   ),
                 ],
               ),

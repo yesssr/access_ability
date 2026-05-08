@@ -1,8 +1,8 @@
-// Tujuan: Menampilkan dashboard user dengan konten yang setara dengan website: hero welcome, statistik booking, kategori layanan, dan riwayat terbaru.
+// Tujuan: Menampilkan dashboard user dengan konten yang setara dengan website: hero welcome, statistik booking, kategori layanan, dan riwayat terbaru dalam layout yang lebih native untuk mobile dengan navigasi detail booking yang tetap menjaga back stack serta indikator booking yang sudah dinilai.
 // Caller: GoRouter route /dashboard/user.
 // Dependensi: AuthProvider, booking_provider, AppBottomNavigation, AppPage/AppSectionCard/AppStatusPill/AppMessageState, AppTheme.
-// Main Functions: UserDashboardScreen.build, _DashboardContent.build, _DashboardStatCard.build, _CategoryTile.build, _RecentBookingRow.build.
-// Side Effects: Fetch booking list user dan navigasi ke pencarian provider, halaman booking, dan profil.
+// Main Functions: UserDashboardScreen.build, _DashboardContent.build, _DashboardStatCard.build, _QuickActionStrip.build, _CategoryTile.build, _RecentBookingCard.build.
+// Side Effects: Fetch booking list user, fetch daftar booking yang sudah direview untuk indikator UI, dan navigasi ke pencarian provider, halaman booking, detail booking, dan profil dalam komposisi dashboard yang lebih padat untuk layar ponsel.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -57,6 +57,7 @@ class UserDashboardScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final auth = ref.watch(authProvider);
     final bookingsAsync = ref.watch(myBookingListProvider);
+    final reviewedIdsAsync = ref.watch(myReviewedBookingIdsProvider);
     final userName = auth.user?.fullName.isNotEmpty == true
         ? auth.user!.fullName
         : 'User';
@@ -77,15 +78,13 @@ class UserDashboardScreen extends ConsumerWidget {
               title: 'Selamat datang, $userName',
               subtitle:
                   'Kami menghubungkan Anda dengan penyedia layanan profesional yang siap membantu memenuhi kebutuhan spesifik Anda dengan empati dan keahlian.',
-              trailing: FilledButton.tonal(
-                onPressed: () => context.go('/providers'),
-                child: const Text('Mulai Cari Provider'),
-              ),
             ),
             const SizedBox(height: 20),
             bookingsAsync.when(
               data: (bookings) => _DashboardContent(
                 bookings: bookings,
+                reviewedBookingIds:
+                    reviewedIdsAsync.valueOrNull ?? const <String>{},
                 statusColor: _statusColor,
                 statusLabel: _statusLabel,
               ),
@@ -108,11 +107,13 @@ class UserDashboardScreen extends ConsumerWidget {
 class _DashboardContent extends StatelessWidget {
   const _DashboardContent({
     required this.bookings,
+    required this.reviewedBookingIds,
     required this.statusColor,
     required this.statusLabel,
   });
 
   final List<Booking> bookings;
+  final Set<String> reviewedBookingIds;
   final Color Function(String status) statusColor;
   final String Function(String status) statusLabel;
 
@@ -130,73 +131,39 @@ class _DashboardContent extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final compact = constraints.maxWidth < 680;
-            if (compact) {
-              return Column(
-                children: [
-                  _DashboardStatCard(
-                    label: 'Total Layanan',
-                    value: '$totalBookings',
-                    icon: Icons.list_alt_rounded,
-                    tone: AppTheme.info,
-                    background: const Color(0xFFEFF6FF),
-                  ),
-                  const SizedBox(height: 12),
-                  _DashboardStatCard(
-                    label: 'Layanan Aktif',
-                    value: '$activeBookings',
-                    icon: Icons.pending_actions_rounded,
-                    tone: AppTheme.accent,
-                    background: const Color(0xFFFFFBEB),
-                  ),
-                  const SizedBox(height: 12),
-                  _DashboardStatCard(
-                    label: 'Layanan Selesai',
-                    value: '$completedBookings',
-                    icon: Icons.task_alt_rounded,
-                    tone: AppTheme.brand,
-                    background: const Color(0xFFF0FDF4),
-                  ),
-                ],
-              );
-            }
-
-            return Row(
-              children: [
-                Expanded(
-                  child: _DashboardStatCard(
-                    label: 'Total Layanan',
-                    value: '$totalBookings',
-                    icon: Icons.list_alt_rounded,
-                    tone: AppTheme.info,
-                    background: const Color(0xFFEFF6FF),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _DashboardStatCard(
-                    label: 'Layanan Aktif',
-                    value: '$activeBookings',
-                    icon: Icons.pending_actions_rounded,
-                    tone: AppTheme.accent,
-                    background: const Color(0xFFFFFBEB),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _DashboardStatCard(
-                    label: 'Layanan Selesai',
-                    value: '$completedBookings',
-                    icon: Icons.task_alt_rounded,
-                    tone: AppTheme.brand,
-                    background: const Color(0xFFF0FDF4),
-                  ),
-                ),
-              ],
-            );
-          },
+        const _QuickActionStrip(),
+        const SizedBox(height: 20),
+        SizedBox(
+          height: 156,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            children: [
+              _DashboardStatCard(
+                label: 'Total Layanan',
+                value: '$totalBookings',
+                icon: Icons.list_alt_rounded,
+                tone: AppTheme.info,
+                background: const Color(0xFFEFF6FF),
+              ),
+              const SizedBox(width: 12),
+              _DashboardStatCard(
+                label: 'Layanan Aktif',
+                value: '$activeBookings',
+                icon: Icons.pending_actions_rounded,
+                tone: AppTheme.accent,
+                background: const Color(0xFFFFFBEB),
+              ),
+              const SizedBox(width: 12),
+              _DashboardStatCard(
+                label: 'Layanan Selesai',
+                value: '$completedBookings',
+                icon: Icons.task_alt_rounded,
+                tone: AppTheme.brand,
+                background: const Color(0xFFF0FDF4),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 24),
         AppSectionHeader(
@@ -211,10 +178,10 @@ class _DashboardContent extends StatelessWidget {
         GridView.count(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          crossAxisCount: MediaQuery.sizeOf(context).width >= 900 ? 4 : 2,
+          crossAxisCount: 2,
           mainAxisSpacing: 12,
           crossAxisSpacing: 12,
-          childAspectRatio: 0.94,
+          childAspectRatio: 1.18,
           children: const [
             _CategoryTile(
               icon: Icons.record_voice_over_rounded,
@@ -272,13 +239,10 @@ class _DashboardContent extends StatelessWidget {
                   ),
                 )
               else ...[
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(18, 14, 18, 10),
-                  child: _HistoryHeader(),
-                ),
                 for (final booking in recentBookings) ...[
-                  _RecentBookingRow(
+                  _RecentBookingCard(
                     booking: booking,
+                    isReviewed: reviewedBookingIds.contains(booking.id),
                     statusColor: statusColor(booking.status),
                     statusLabel: statusLabel(booking.status),
                   ),
@@ -324,37 +288,81 @@ class _DashboardStatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AppSectionCard(
-      padding: const EdgeInsets.all(18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            width: 56,
-            height: 56,
-            decoration: BoxDecoration(
-              color: background,
-              borderRadius: BorderRadius.circular(18),
+    return SizedBox(
+      width: 148,
+      child: AppSectionCard(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: background,
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: Icon(icon, color: tone, size: 26),
             ),
-            child: Icon(icon, color: tone, size: 28),
-          ),
-          const SizedBox(height: 14),
-          Text(
-            value,
-            textAlign: TextAlign.center,
-            style: Theme.of(
-              context,
-            ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ],
+            const SizedBox(height: 14),
+            Text(
+              value,
+              textAlign: TextAlign.center,
+              style: Theme.of(
+                context,
+              ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        ),
       ),
+    );
+  }
+}
+
+class _QuickActionStrip extends StatelessWidget {
+  const _QuickActionStrip();
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final stacked = constraints.maxWidth < 360;
+        final primary = FilledButton.icon(
+          onPressed: () => context.go('/providers'),
+          icon: const Icon(Icons.search_rounded),
+          label: const Text('Cari Provider'),
+        );
+        final secondary = OutlinedButton.icon(
+          onPressed: () => context.go('/bookings'),
+          icon: const Icon(Icons.receipt_long_rounded),
+          label: const Text('Riwayat Booking'),
+        );
+
+        if (stacked) {
+          return Column(
+            children: [
+              SizedBox(width: double.infinity, child: primary),
+              const SizedBox(height: 10),
+              SizedBox(width: double.infinity, child: secondary),
+            ],
+          );
+        }
+
+        return Row(
+          children: [
+            Expanded(child: primary),
+            const SizedBox(width: 12),
+            Expanded(child: secondary),
+          ],
+        );
+      },
     );
   }
 }
@@ -373,36 +381,50 @@ class _CategoryTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [AppTheme.brandDeep, AppTheme.brand],
         ),
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(24),
         boxShadow: [
           BoxShadow(
             color: AppTheme.brand.withValues(alpha: 0.14),
-            blurRadius: 24,
-            offset: const Offset(0, 14),
+            blurRadius: 20,
+            offset: const Offset(0, 12),
           ),
         ],
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(icon, color: Colors.white, size: 32),
-          const Spacer(),
+          Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.18),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Icon(icon, color: Colors.white, size: 24),
+          ),
+          const SizedBox(height: 14),
           Text(
             title,
-            style: Theme.of(
-              context,
-            ).textTheme.titleLarge?.copyWith(color: Colors.white),
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              color: Colors.white,
+              fontWeight: FontWeight.w800,
+            ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 4),
           Text(
             subtitle,
+            textAlign: TextAlign.center,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
               color: Colors.white.withValues(alpha: 0.84),
             ),
@@ -413,40 +435,16 @@ class _CategoryTile extends StatelessWidget {
   }
 }
 
-class _HistoryHeader extends StatelessWidget {
-  const _HistoryHeader();
-
-  @override
-  Widget build(BuildContext context) {
-    final style = Theme.of(
-      context,
-    ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700);
-
-    return Row(
-      children: [
-        Expanded(flex: 4, child: Text('Provider', style: style)),
-        Expanded(flex: 3, child: Text('Layanan', style: style)),
-        Expanded(flex: 2, child: Text('Tanggal', style: style)),
-        Expanded(
-          flex: 2,
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: Text('Status', style: style),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _RecentBookingRow extends StatelessWidget {
-  const _RecentBookingRow({
+class _RecentBookingCard extends StatelessWidget {
+  const _RecentBookingCard({
     required this.booking,
+    required this.isReviewed,
     required this.statusColor,
     required this.statusLabel,
   });
 
   final Booking booking;
+  final bool isReviewed;
   final Color statusColor;
   final String statusLabel;
 
@@ -470,53 +468,112 @@ class _RecentBookingRow extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            flex: 4,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              CircleAvatar(
+                radius: 20,
+                backgroundColor: AppTheme.info.withValues(alpha: 0.12),
+                child: Text(
+                  _initials,
+                  style: const TextStyle(
+                    color: AppTheme.info,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _providerName,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      booking.serviceTypeName ?? 'Layanan Pendampingan',
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(color: AppTheme.ink),
+                    ),
+                    if (isReviewed) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFFBEB),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: const Color(0xFFFDE68A)),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.star_rounded,
+                              size: 14,
+                              color: AppTheme.accent,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Sudah dinilai',
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: const Color(0xFFB45309),
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              AppStatusPill(label: statusLabel, color: statusColor),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: AppTheme.surface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppTheme.border),
+            ),
             child: Row(
               children: [
-                CircleAvatar(
-                  radius: 20,
-                  backgroundColor: AppTheme.info.withValues(alpha: 0.12),
-                  child: Text(
-                    _initials,
-                    style: const TextStyle(
-                      color: AppTheme.info,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
+                const Icon(
+                  Icons.schedule_outlined,
+                  size: 16,
+                  color: AppTheme.mutedInk,
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    _providerName,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
+                    date,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AppTheme.ink,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
+                TextButton(
+                  onPressed: () => context.push('/bookings/${booking.id}'),
+                  child: const Text('Detail'),
+                ),
               ],
-            ),
-          ),
-          Expanded(
-            flex: 3,
-            child: Text(
-              booking.serviceTypeName ?? 'Layanan Pendampingan',
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: AppTheme.ink),
-            ),
-          ),
-          Expanded(
-            flex: 2,
-            child: Text(date, style: Theme.of(context).textTheme.bodySmall),
-          ),
-          Expanded(
-            flex: 2,
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: AppStatusPill(label: statusLabel, color: statusColor),
             ),
           ),
         ],

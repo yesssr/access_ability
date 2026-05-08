@@ -1,10 +1,11 @@
-// Tujuan: Menyediakan pengalaman pencarian provider yang mengikuti isi website, termasuk pencarian cepat, filter lanjutan, dan hasil provider yang lebih kaya informasi.
+// Tujuan: Menyediakan pengalaman pencarian provider yang mengikuti isi website, termasuk pencarian cepat, filter lanjutan, hasil provider yang lebih kaya informasi, debug print error yang mudah disalin saat screen bermasalah, dan navigasi detail yang menjaga back stack tanpa menggandakan judul screen.
 // Caller: GoRouter /providers dan dashboard user.
 // Dependensi: provider providers, provider repository, ProviderCard, AppBottomNavigation, AppSectionCard, AppTheme.
-// Main Functions: _loadFilterOptions, _applyFilter, _openFilterSheet, _resetFilters, _goToPage, build.
-// Side Effects: Fetch provider/service type/lokasi dan navigasi ke detail provider.
+// Main Functions: _loadFilterOptions, _scheduleInitialFilter, _applyFilter, _openFilterSheet, _resetFilters, _goToPage, build.
+// Side Effects: Fetch provider/service type/lokasi, debug print error master data filter, menjadwalkan filter awal setelah frame pertama, dan navigasi ke detail provider tanpa mengganti halaman pencarian maupun menggandakan judul dengan AppBar.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -40,11 +41,17 @@ class _ProviderSearchScreenState extends ConsumerState<ProviderSearchScreen> {
   List<dynamic> _provinces = [];
   List<dynamic> _regencies = [];
 
+  void _debugLog(String message) {
+    if (kDebugMode) {
+      debugPrint('[ProviderSearchScreen] $message');
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     _loadFilterOptions();
-    _applyFilter();
+    _scheduleInitialFilter();
   }
 
   @override
@@ -68,7 +75,9 @@ class _ProviderSearchScreenState extends ConsumerState<ProviderSearchScreen> {
         _serviceTypes = serviceTypes;
         _provinces = provinces;
       });
-    } catch (_) {}
+    } catch (error) {
+      _debugLog('_loadFilterOptions error -> $error');
+    }
   }
 
   Future<void> _loadRegencies(String provinceId) async {
@@ -80,7 +89,18 @@ class _ProviderSearchScreenState extends ConsumerState<ProviderSearchScreen> {
         return;
       }
       setState(() => _regencies = regencies);
-    } catch (_) {}
+    } catch (error) {
+      _debugLog('_loadRegencies error -> provinceId=$provinceId, error=$error');
+    }
+  }
+
+  void _scheduleInitialFilter() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      _applyFilter();
+    });
   }
 
   void _applyFilter() {
@@ -339,11 +359,6 @@ class _ProviderSearchScreenState extends ConsumerState<ProviderSearchScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
           children: [
-            const AppSectionHeader(
-              title: 'Cari Provider',
-              subtitle: 'Temukan pendamping sesuai kebutuhan Anda.',
-            ),
-            const SizedBox(height: 18),
             Row(
               children: [
                 Expanded(
@@ -439,7 +454,7 @@ class _ProviderSearchScreenState extends ConsumerState<ProviderSearchScreen> {
                     for (final item in filteredItems)
                       ProviderCard(
                         provider: item,
-                        onTap: () => context.go('/providers/${item.id}'),
+                        onTap: () => context.push('/providers/${item.id}'),
                       ),
                     AppSectionCard(
                       child: Column(

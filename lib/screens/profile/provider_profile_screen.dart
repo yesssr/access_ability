@@ -1,18 +1,20 @@
-// Tujuan: Menyediakan screen profil provider yang lebih modern, jelas, dan ramah pengguna untuk mengelola identitas layanan, sertifikat, spesialisasi, dan aksi akun seperti logout dengan tab shell yang stabil di layar mobile sempit.
+// Tujuan: Menyediakan screen profil provider yang lebih modern, jelas, dan ramah pengguna untuk mengelola identitas layanan, foto profil, sertifikat, spesialisasi, dan aksi akun seperti logout dengan kartu ringkasan yang lebih rapat di layar mobile sempit.
 // Caller: GoRouter /provider/profile dan bottom navigation provider.
-// Dependensi: authProvider, AppBottomNavigation, booking/provider dashboard providers, AppPage/AppSectionCard/AppStatusPill, profile/certificate/specialization tabs.
-// Main Functions: ProviderProfileScreen.build, _buildHeaderSlivers, _handleLogout, _ProfileTabs.build.
-// Side Effects: Menampilkan ringkasan data provider, logout provider, dan meneruskan mutasi profil, sertifikat, serta spesialisasi tanpa wrapper tab yang memicu overflow atau area kosong.
+// Dependensi: authProvider, AppMediaPicker, AppBottomNavigation, booking/provider dashboard providers, AppPage/AppSectionCard/AppStatusPill, profile/certificate/specialization tabs.
+// Main Functions: ProviderProfileScreen.build, _buildHeaderSlivers, _handleLogout, _handleEditPhoto, _ProfileTabs.build.
+// Side Effects: Menampilkan ringkasan data provider, upload foto profil via PATCH /api/v1/users/me, invalidasi cache provider setelah foto berubah, logout provider, dan meneruskan mutasi profil, sertifikat, serta spesialisasi tanpa wrapper tab yang memicu overflow atau area kosong.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../providers/auth_provider.dart';
+import '../../providers/app_providers.dart';
 import '../../providers/booking_provider.dart';
 import '../../providers/provider_dashboard_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/formatters.dart';
+import '../../utils/media_picker.dart';
 import '../../widgets/app_navigation.dart';
 import '../../widgets/app_ui.dart';
 import '../dashboard/provider_dashboard/certificate_tab.dart';
@@ -30,8 +32,68 @@ class ProviderProfileScreen extends ConsumerWidget {
     context.go('/auth/login');
   }
 
+  Future<void> _handleEditPhoto(BuildContext context, WidgetRef ref) async {
+    final imageFile = await AppMediaPicker.pickImageFile(
+      context,
+      title: 'Ganti foto profil provider',
+    );
+    if (imageFile == null || !context.mounted) {
+      return;
+    }
+
+    final size = await imageFile.length();
+    if (!context.mounted) {
+      return;
+    }
+
+    if (size > 5 * 1024 * 1024) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Foto profil maksimal 5MB')));
+      return;
+    }
+
+    final lowerPath = imageFile.path.toLowerCase();
+    if (!lowerPath.endsWith('.jpg') &&
+        !lowerPath.endsWith('.jpeg') &&
+        !lowerPath.endsWith('.png')) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Foto profil harus JPG atau PNG')),
+      );
+      return;
+    }
+
+    final ok = await ref
+        .read(authProvider.notifier)
+        .updateCurrentUser(profileImage: imageFile);
+
+    if (!context.mounted) {
+      return;
+    }
+
+    if (!ok) {
+      final message = ref.read(authProvider).error ?? 'Gagal memperbarui foto';
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
+      return;
+    }
+
+    await ref.read(providerRepositoryProvider).clearProviderCaches();
+    if (!context.mounted) {
+      return;
+    }
+    ref.invalidate(currentProviderProfileProvider);
+    ref.invalidate(providerCertificatesProvider);
+    ref.invalidate(providerSpecializationsProvider);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Foto profil berhasil diperbarui')),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final authState = ref.watch(authProvider);
     final profileAsync = ref.watch(currentProviderProfileProvider);
     final certificatesAsync = ref.watch(providerCertificatesProvider);
     final specializationsAsync = ref.watch(providerSpecializationsProvider);
@@ -42,6 +104,7 @@ class ProviderProfileScreen extends ConsumerWidget {
       certificatesAsync: certificatesAsync,
       specializationsAsync: specializationsAsync,
       bookingsAsync: bookingsAsync,
+      authImageUrl: authState.user?.imageUrl,
     );
 
     return DefaultTabController(
@@ -55,7 +118,7 @@ class ProviderProfileScreen extends ConsumerWidget {
         child: SafeArea(
           child: NestedScrollView(
             headerSliverBuilder: (context, innerBoxIsScrolled) =>
-                _buildHeaderSlivers(context, ref, summary),
+                _buildHeaderSlivers(context, ref, summary, authState.loading),
             body: const TabBarView(
               children: [
                 ProfileTab(
@@ -85,56 +148,52 @@ class ProviderProfileScreen extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     _ProfileSummaryData summary,
+    bool photoUpdating,
   ) {
     return [
       SliverPadding(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
         sliver: SliverList.list(
           children: [
-            _ProfileHero(summary: summary),
+            _ProfileHero(
+              summary: summary,
+              photoUpdating: photoUpdating,
+              onEditPhoto: () => _handleEditPhoto(context, ref),
+            ),
             const SizedBox(height: 16),
-            SizedBox(
-              height: 126,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                clipBehavior: Clip.none,
-                children: [
-                  _ProfileStatCard(
-                    label: 'Status',
-                    value: summary.statusLabel,
-                    icon: Icons.verified_user_outlined,
-                    tone: summary.statusTone,
-                  ),
-                  const SizedBox(width: 12),
-                  _ProfileStatCard(
-                    label: 'Rating',
-                    value: summary.ratingLabel,
-                    icon: Icons.star_rounded,
-                    tone: AppTheme.accent,
-                  ),
-                  const SizedBox(width: 12),
-                  _ProfileStatCard(
-                    label: 'Sertifikat',
-                    value: '${summary.certificateCount}',
-                    icon: Icons.workspace_premium_outlined,
-                    tone: AppTheme.info,
-                  ),
-                  const SizedBox(width: 12),
-                  _ProfileStatCard(
-                    label: 'Spesialisasi',
-                    value: '${summary.specializationCount}',
-                    icon: Icons.medical_services_outlined,
-                    tone: AppTheme.brand,
-                  ),
-                  const SizedBox(width: 12),
-                  _ProfileStatCard(
-                    label: 'Selesai',
-                    value: '${summary.completedBookingCount}',
-                    icon: Icons.task_alt_rounded,
-                    tone: AppTheme.brandDeep,
-                  ),
-                ],
-              ),
+            _ProfileStatsGrid(
+              items: [
+                _ProfileStatItem(
+                  label: 'Status',
+                  value: summary.statusLabel,
+                  icon: Icons.verified_user_outlined,
+                  tone: summary.statusTone,
+                ),
+                _ProfileStatItem(
+                  label: 'Rating',
+                  value: summary.ratingLabel,
+                  icon: Icons.star_rounded,
+                  tone: AppTheme.accent,
+                ),
+                _ProfileStatItem(
+                  label: 'Sertifikat',
+                  value: '${summary.certificateCount}',
+                  icon: Icons.workspace_premium_outlined,
+                  tone: AppTheme.info,
+                ),
+                _ProfileStatItem(
+                  label: 'Spesialisasi',
+                  value: '${summary.specializationCount}',
+                  icon: Icons.medical_services_outlined,
+                  tone: AppTheme.brand,
+                ),
+                _ProfileStatItem(
+                  label: 'Selesai',
+                  value: '${summary.completedBookingCount}',
+                  icon: Icons.task_alt_rounded,
+                  tone: AppTheme.brandDeep,
+                ),
+              ],
             ),
             const SizedBox(height: 16),
             AppSectionCard(
@@ -207,6 +266,7 @@ class _ProfileSummaryData {
     required AsyncValue<dynamic> certificatesAsync,
     required AsyncValue<dynamic> specializationsAsync,
     required AsyncValue<dynamic> bookingsAsync,
+    String? authImageUrl,
   }) {
     final profile = profileAsync.valueOrNull;
     final certificates = certificatesAsync.valueOrNull;
@@ -254,15 +314,25 @@ class _ProfileSummaryData {
       certificateCount: certificates is List ? certificates.length : 0,
       specializationCount: specializations is List ? specializations.length : 0,
       completedBookingCount: completedCount,
-      profileImageUrl: profile.profileImageUrl,
+      profileImageUrl:
+          (profile.profileImageUrl != null &&
+              profile.profileImageUrl!.trim().isNotEmpty)
+          ? profile.profileImageUrl
+          : authImageUrl,
     );
   }
 }
 
 class _ProfileHero extends StatelessWidget {
-  const _ProfileHero({required this.summary});
+  const _ProfileHero({
+    required this.summary,
+    required this.onEditPhoto,
+    required this.photoUpdating,
+  });
 
   final _ProfileSummaryData summary;
+  final VoidCallback onEditPhoto;
+  final bool photoUpdating;
 
   @override
   Widget build(BuildContext context) {
@@ -299,26 +369,68 @@ class _ProfileHero extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  CircleAvatar(
-                    radius: 30,
-                    backgroundColor: Colors.white.withValues(alpha: 0.16),
-                    backgroundImage:
-                        summary.profileImageUrl != null &&
-                            summary.profileImageUrl!.isNotEmpty
-                        ? NetworkImage(summary.profileImageUrl!)
-                        : null,
-                    child:
-                        summary.profileImageUrl == null ||
-                            summary.profileImageUrl!.isEmpty
-                        ? Text(
-                            initials.isEmpty ? 'PR' : initials,
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w900,
+                  Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      CircleAvatar(
+                        radius: 30,
+                        backgroundColor: Colors.white.withValues(alpha: 0.16),
+                        backgroundImage:
+                            summary.profileImageUrl != null &&
+                                summary.profileImageUrl!.isNotEmpty
+                            ? NetworkImage(summary.profileImageUrl!)
+                            : null,
+                        child:
+                            summary.profileImageUrl == null ||
+                                summary.profileImageUrl!.isEmpty
+                            ? Text(
+                                initials.isEmpty ? 'PR' : initials,
+                                style: Theme.of(context).textTheme.titleMedium
+                                    ?.copyWith(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                              )
+                            : null,
+                      ),
+                      Positioned(
+                        right: -4,
+                        bottom: -4,
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            onTap: photoUpdating ? null : onEditPhoto,
+                            borderRadius: BorderRadius.circular(999),
+                            child: Ink(
+                              width: 30,
+                              height: 30,
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.94),
                                 ),
-                          )
-                        : null,
+                              ),
+                              child: Center(
+                                child: photoUpdating
+                                    ? const SizedBox(
+                                        width: 14,
+                                        height: 14,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Icon(
+                                        Icons.photo_camera_outlined,
+                                        size: 16,
+                                        color: AppTheme.brandDark,
+                                      ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(width: 14),
                   Expanded(
@@ -472,6 +584,61 @@ class _HeroInfoItem extends StatelessWidget {
   }
 }
 
+class _ProfileStatItem {
+  const _ProfileStatItem({
+    required this.label,
+    required this.value,
+    required this.icon,
+    required this.tone,
+  });
+
+  final String label;
+  final String value;
+  final IconData icon;
+  final Color tone;
+}
+
+class _ProfileStatsGrid extends StatelessWidget {
+  const _ProfileStatsGrid({required this.items});
+
+  final List<_ProfileStatItem> items;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final availableWidth = constraints.maxWidth;
+        final crossAxisCount = availableWidth >= 760
+            ? 3
+            : availableWidth >= 420
+            ? 2
+            : 1;
+        final spacing = 12.0;
+        final itemWidth =
+            (availableWidth - ((crossAxisCount - 1) * spacing)) /
+            crossAxisCount;
+
+        return Wrap(
+          spacing: spacing,
+          runSpacing: spacing,
+          children: [
+            for (final item in items)
+              SizedBox(
+                width: itemWidth,
+                child: _ProfileStatCard(
+                  label: item.label,
+                  value: item.value,
+                  icon: item.icon,
+                  tone: item.tone,
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
 class _ProfileStatCard extends StatelessWidget {
   const _ProfileStatCard({
     required this.label,
@@ -488,42 +655,42 @@ class _ProfileStatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 138,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(22),
         border: Border.all(color: AppTheme.border),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        mainAxisAlignment: MainAxisAlignment.center,
+      child: Row(
         children: [
           Container(
-            width: 36,
-            height: 36,
+            width: 42,
+            height: 42,
             decoration: BoxDecoration(
               color: tone.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(14),
             ),
-            child: Icon(icon, size: 18, color: tone),
+            child: Icon(icon, size: 20, color: tone),
           ),
-          const Spacer(),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w900,
-              color: tone == AppTheme.mutedInk ? AppTheme.ink : null,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w900,
+                    color: tone == AppTheme.mutedInk ? AppTheme.ink : null,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(label, style: Theme.of(context).textTheme.bodySmall),
+              ],
             ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodySmall,
           ),
         ],
       ),

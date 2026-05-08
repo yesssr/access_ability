@@ -1,8 +1,8 @@
-// Tujuan: Mengelola spesialisasi provider dengan tampilan yang lebih modern, rapi, dan fokus pada layanan aktif di dalam shell tab profil provider.
+// Tujuan: Mengelola spesialisasi provider dengan tampilan yang lebih modern, rapi, fokus pada layanan aktif, serta warna dan posisi aksi yang lebih konsisten di dalam shell tab profil provider.
 // Caller: ProviderDashboardScreen pada tab Spesialisasi dan ProviderProfileScreen pada tab Spesialisasi.
 // Dependensi: providerDashboardProvider, providerRepositoryProvider, ServiceType, EmptyState, AppSectionCard.
 // Main Functions: SpecializationTab.build, _loadServiceTypes, _addSpecialization, _removeSpecialization.
-// Side Effects: POST/DELETE /api/v1/providers/me/specializations, dengan intro section opsional dan kontrol form responsif agar tidak overflow di layar sempit.
+// Side Effects: POST/DELETE /api/v1/providers/me/specializations, dengan intro section opsional dan kontrol form responsif agar tidak overflow di layar sempit serta tombol batal di kiri dan konfirmasi di kanan.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -197,6 +197,11 @@ class _SpecializationTabState extends ConsumerState<SpecializationTab> {
                   spacing: 8,
                   childHeight: 44,
                   children: [
+                    OutlinedButton.icon(
+                      onPressed: () => setState(() => _showAddForm = false),
+                      icon: const Icon(Icons.close_rounded),
+                      label: const Text('Batal'),
+                    ),
                     FilledButton.icon(
                       onPressed: managementState.isLoading
                           ? null
@@ -213,11 +218,6 @@ class _SpecializationTabState extends ConsumerState<SpecializationTab> {
                             ? 'Menambahkan...'
                             : 'Tambahkan',
                       ),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () => setState(() => _showAddForm = false),
-                      icon: const Icon(Icons.close_rounded),
-                      label: const Text('Batal'),
                     ),
                   ],
                 ),
@@ -327,7 +327,10 @@ class SpecializationCard extends StatelessWidget {
             ),
           ),
           IconButton(
-            icon: const Icon(Icons.delete_outline_rounded, color: Colors.red),
+            icon: const Icon(
+              Icons.delete_outline_rounded,
+              color: Color(0xFFB91C1C),
+            ),
             onPressed: onRemove,
           ),
         ],

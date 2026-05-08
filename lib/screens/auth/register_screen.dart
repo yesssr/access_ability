@@ -1,4 +1,4 @@
-// Tujuan: Menangani registrasi user dengan alur yang lebih modern, ringan, konsisten dengan landing page mobile, dan terasa lebih ramah dipakai.
+// Tujuan: Menangani registrasi user dengan alur yang lebih modern, ringan, konsisten dengan landing page mobile, terasa lebih ramah dipakai, dan menjaga tombol aksi utama tetap penuh lebar di mobile.
 // Caller: GoRouter route /auth/register.
 // Dependensi: AuthProvider, GoRouter, AppPage/AppSectionCard, auth_ui, custom form fields, AppTheme.
 // Main Functions: initState, _submit, _showCompletionLoading, _required, build.
@@ -324,15 +324,18 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     AuthErrorPanel(message: authState.error!),
                   ],
                   const SizedBox(height: 18),
-                  FilledButton.icon(
-                    onPressed: authState.loading ? null : _submit,
-                    icon: Icon(
-                      authState.loading
-                          ? Icons.sync_rounded
-                          : Icons.person_add_alt_1_rounded,
-                    ),
-                    label: Text(
-                      authState.loading ? 'Memproses...' : 'Buat akun',
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: authState.loading ? null : _submit,
+                      icon: Icon(
+                        authState.loading
+                            ? Icons.sync_rounded
+                            : Icons.person_add_alt_1_rounded,
+                      ),
+                      label: Text(
+                        authState.loading ? 'Memproses...' : 'Buat akun',
+                      ),
                     ),
                   ),
                 ],

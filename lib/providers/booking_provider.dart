@@ -1,5 +1,5 @@
 // FILE: lib/providers/booking_provider.dart
-// PURPOSE: Manage booking list/detail and booking form submission state.
+// PURPOSE: Manage booking list/detail, reviewed-booking indicators, and booking form submission state.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -24,4 +24,10 @@ final bookingDetailProvider = FutureProvider.family<Booking, String>((
   bookingId,
 ) async {
   return ref.watch(bookingRepositoryProvider).getBookingDetail(bookingId);
+});
+
+final myReviewedBookingIdsProvider = FutureProvider.autoDispose<Set<String>>((
+  ref,
+) async {
+  return ref.watch(bookingRepositoryProvider).getMyReviewedBookingIds();
 });

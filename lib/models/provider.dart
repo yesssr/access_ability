@@ -1,4 +1,4 @@
-// Tujuan: Mapping objek provider profile, sertifikasi, jadwal tersedia, dan relasi layanan dari response backend termasuk identitas lokasi untuk form edit provider.
+// Tujuan: Mapping objek provider profile, sertifikasi, jadwal tersedia, dan relasi layanan dari response backend termasuk identitas lokasi dan fallback foto profil dari relasi user untuk form edit provider.
 // Caller: ProviderService, ProviderRepository, provider/search/detail/dashboard screens.
 // Dependensi: ServiceType, ProviderCertificate model, dan payload provider backend.
 // Main Functions: ProviderProfile.fromJson, ProviderAvailability.fromJson.
@@ -126,8 +126,12 @@ class ProviderProfile {
                 json['verification_status'] == 'approved'),
       bio: json['bio']?.toString(),
       yearsExperience: _readInt(json['years_experience']),
-      profileImageUrl: (json['profile_image_url'] ?? json['image_url'])
-          ?.toString(),
+      profileImageUrl:
+          (json['profile_image_url'] ??
+                  json['image_url'] ??
+                  json['user']?['image_url'] ??
+                  json['user']?['profile_image_url'])
+              ?.toString(),
       avgRating: double.tryParse(
         (json['avg_rating'] ?? json['rating'] ?? '').toString(),
       ),

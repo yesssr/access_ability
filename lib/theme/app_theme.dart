@@ -1,8 +1,8 @@
-// Tujuan: Menyediakan theme global aplikasi mobile ACCESS-ABILITY dengan palet hijau yang selaras dengan web dan rasa native-modern.
+// Tujuan: Menyediakan theme global aplikasi mobile ACCESS-ABILITY dengan palet hijau yang selaras dengan web dan rasa native-modern serta constraint tombol yang aman di layout row/hero.
 // Caller: lib/app.dart.
 // Dependensi: Material ThemeData, ColorScheme, input/button/card theme.
 // Main Functions: AppTheme.lightTheme.
-// Side Effects: Mengubah tampilan global komponen Material di seluruh aplikasi.
+// Side Effects: Mengubah tampilan global komponen Material di seluruh aplikasi, termasuk ukuran minimum tombol agar tidak memaksa lebar tak terbatas.
 
 import 'package:flutter/material.dart';
 
@@ -84,7 +84,7 @@ class AppTheme {
         style: FilledButton.styleFrom(
           backgroundColor: brand,
           foregroundColor: Colors.white,
-          minimumSize: const Size.fromHeight(56),
+          minimumSize: const Size(0, 56),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
           ),
@@ -93,7 +93,7 @@ class AppTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          minimumSize: const Size.fromHeight(56),
+          minimumSize: const Size(0, 56),
           side: const BorderSide(color: border),
           foregroundColor: ink,
           shape: RoundedRectangleBorder(

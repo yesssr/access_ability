@@ -1,8 +1,8 @@
-// Tujuan: Repository booking sebagai batas akses data untuk list/detail/create/review/status, termasuk aksi provider seperti reject.
+// Tujuan: Repository booking sebagai batas akses data untuk list/detail/create/review/status, termasuk aksi provider seperti reject dan lookup booking yang sudah pernah direview.
 // Caller: BookingProvider, booking screens, provider dashboard.
 // Dependensi: BookingService.
-// Main Functions: getMyBookings, getBookingDetail, createBooking, submitReview, accept/reject/complete/cancel booking.
-// Side Effects: Meneruskan HTTP write booking/review/status ke service.
+// Main Functions: getMyBookings, getBookingDetail, getMyReviewedBookingIds, createBooking, submitReview, accept/reject/complete/cancel booking.
+// Side Effects: Meneruskan HTTP write booking/review/status ke service serta read daftar booking yang sudah dinilai.
 
 import '../models/booking.dart';
 import '../services/booking_service.dart';
@@ -18,6 +18,10 @@ class BookingRepository {
 
   Future<Booking> getBookingDetail(String bookingId) {
     return _service.fetchBookingDetail(bookingId);
+  }
+
+  Future<Set<String>> getMyReviewedBookingIds() {
+    return _service.fetchMyReviewedBookingIds();
   }
 
   Future<List<BookingStatusHistory>> getBookingHistory(String bookingId) {

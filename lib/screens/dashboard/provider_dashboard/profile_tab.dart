@@ -1,8 +1,8 @@
-// Tujuan: Menampilkan dan mengedit profil provider beserta jadwal ketersediaan dengan tampilan yang lebih modern, jelas, dan mudah dipindai di dalam shell tab profil provider termasuk edit provinsi dan kabupaten/kota.
+// Tujuan: Menampilkan dan mengedit profil provider beserta jadwal ketersediaan dengan tampilan yang lebih modern, jelas, dan mudah dipindai di dalam shell tab profil provider termasuk edit provinsi dan kabupaten/kota serta warna aksi yang lebih konsisten.
 // Caller: ProviderDashboardScreen pada tab Profil dan ProviderProfileScreen pada tab Profil & Jadwal.
 // Dependensi: provider_dashboard_provider, providerRepositoryProvider, model ProviderProfile/ProviderAvailability/LocationItem, AppFormatters, EmptyState, AppTheme, AppSectionCard.
 // Main Functions: ProfileTab.build, _saveProfile, _bootstrapLocationOptions, _handleProvinceChanged, _addAvailability, _toggleAvailability, _deleteAvailability.
-// Side Effects: GET lokasi provinsi/kabupaten dan PUT /api/v1/providers/me/profile serta POST/PUT/DELETE /api/v1/providers/me/availabilities, dengan intro section opsional dan layout responsif agar tidak overflow di layar mobile sempit.
+// Side Effects: GET lokasi provinsi/kabupaten dan PUT /api/v1/providers/me/profile serta POST/PUT/DELETE /api/v1/providers/me/availabilities, dengan intro section opsional, layout responsif, dan warna aksi warning/destructive yang lebih jelas di layar mobile sempit.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -1176,6 +1176,16 @@ class _AvailabilityCard extends StatelessWidget {
             children: [
               OutlinedButton.icon(
                 onPressed: onToggle,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: isActive
+                      ? const Color(0xFFD97706)
+                      : AppTheme.brandDark,
+                  side: BorderSide(
+                    color: isActive
+                        ? const Color(0xFFFCD34D)
+                        : AppTheme.brand.withValues(alpha: 0.24),
+                  ),
+                ),
                 icon: Icon(
                   isActive
                       ? Icons.pause_circle_outline

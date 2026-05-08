@@ -1,11 +1,12 @@
-// Tujuan: Adapter HTTP untuk listing/detail provider, lokasi, service type, profil provider, sertifikat, availability, ulasan, spesialisasi, dan verifikasi admin termasuk update lokasi provider.
+// Tujuan: Adapter HTTP untuk listing/detail provider, lokasi, service type, profil provider, sertifikat, availability, ulasan, spesialisasi, dan verifikasi admin termasuk update lokasi provider serta debug log error yang lebih mudah disalin saat pencarian provider bermasalah.
 // Caller: ProviderRepository.
 // Dependensi: ApiClient, ProviderApiConfig, model ProviderProfile/ServiceType/Location/Certificate/Review.
 // Main Functions: fetchProviders, fetchProviderDetail, fetchCurrentProviderProfile, updateProviderProfile, fetchCertificates, create/update/delete availability, fetchProviderReviews, fetchSpecializations, verifyProvider.
-// Side Effects: HTTP request GET/POST/PUT/PATCH/DELETE ke backend provider-related endpoints, termasuk parsing beberapa variasi bentuk response lokasi dan pengiriman pasangan province/regency saat update profil.
+// Side Effects: HTTP request GET/POST/PUT/PATCH/DELETE ke backend provider-related endpoints, termasuk parsing beberapa variasi bentuk response lokasi, pengiriman pasangan province/regency saat update profil, dan debug print saat request provider gagal.
 
 import 'dart:io';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 
 import '../models/location.dart';
 import '../models/provider.dart';
@@ -22,14 +23,33 @@ class ProviderService {
   final ApiClient _apiClient;
   final ProviderApiConfig _config;
 
+  void _debugLog(String message) {
+    if (kDebugMode) {
+      debugPrint('[ProviderService] $message');
+    }
+  }
+
   Future<PaginatedList<ProviderProfile>> fetchProviders({
     Map<String, dynamic>? query,
   }) async {
     final mapped = _config.mapQuery(query);
-    final response = await _apiClient.dio.get(
-      _config.providersListPath,
-      queryParameters: mapped,
+    _debugLog(
+      'fetchProviders request -> baseUrl=${_apiClient.dio.options.baseUrl}, '
+      'path=${_config.providersListPath}, query=$mapped',
     );
+    late final Response<dynamic> response;
+    try {
+      response = await _apiClient.dio.get(
+        _config.providersListPath,
+        queryParameters: mapped,
+      );
+    } on DioException catch (error) {
+      _debugLog(
+        'fetchProviders DioException -> status=${error.response?.statusCode}, '
+        'query=$mapped, data=${error.response?.data}, message=${error.message}',
+      );
+      rethrow;
+    }
     final items = response.data['data']?['items'];
     final meta = response.data['data']?['pagination'];
 
@@ -53,13 +73,33 @@ class ProviderService {
   }
 
   Future<ProviderProfile> fetchProviderDetail(String id) async {
-    final response = await _apiClient.dio.get(_config.detailPathFor(id));
+    _debugLog('fetchProviderDetail request -> id=$id');
+    late final Response<dynamic> response;
+    try {
+      response = await _apiClient.dio.get(_config.detailPathFor(id));
+    } on DioException catch (error) {
+      _debugLog(
+        'fetchProviderDetail DioException -> status=${error.response?.statusCode}, '
+        'id=$id, data=${error.response?.data}, message=${error.message}',
+      );
+      rethrow;
+    }
     final provider = response.data['data']?['provider'] as Map<String, dynamic>;
     return ProviderProfile.fromJson(provider);
   }
 
   Future<List<ServiceType>> fetchServiceTypes() async {
-    final response = await _apiClient.dio.get(_config.serviceTypesPath);
+    _debugLog('fetchServiceTypes request -> path=${_config.serviceTypesPath}');
+    late final Response<dynamic> response;
+    try {
+      response = await _apiClient.dio.get(_config.serviceTypesPath);
+    } on DioException catch (error) {
+      _debugLog(
+        'fetchServiceTypes DioException -> status=${error.response?.statusCode}, '
+        'data=${error.response?.data}, message=${error.message}',
+      );
+      rethrow;
+    }
     final items = response.data['data']?['items'] ?? response.data['data'];
     if (items is! List) return const [];
     return items
@@ -69,7 +109,17 @@ class ProviderService {
   }
 
   Future<List<LocationItem>> fetchProvinces() async {
-    final response = await _apiClient.dio.get(_config.provincesPath);
+    _debugLog('fetchProvinces request -> path=${_config.provincesPath}');
+    late final Response<dynamic> response;
+    try {
+      response = await _apiClient.dio.get(_config.provincesPath);
+    } on DioException catch (error) {
+      _debugLog(
+        'fetchProvinces DioException -> status=${error.response?.statusCode}, '
+        'data=${error.response?.data}, message=${error.message}',
+      );
+      rethrow;
+    }
     final data = response.data['data'];
     final items = data is List ? data : data?['items'];
     if (items is! List) return const [];
@@ -81,7 +131,17 @@ class ProviderService {
 
   Future<List<LocationItem>> fetchRegencies(String provinceId) async {
     final path = _config.regenciesPath.replaceAll('{provinceId}', provinceId);
-    final response = await _apiClient.dio.get(path);
+    _debugLog('fetchRegencies request -> path=$path, provinceId=$provinceId');
+    late final Response<dynamic> response;
+    try {
+      response = await _apiClient.dio.get(path);
+    } on DioException catch (error) {
+      _debugLog(
+        'fetchRegencies DioException -> status=${error.response?.statusCode}, '
+        'provinceId=$provinceId, data=${error.response?.data}, message=${error.message}',
+      );
+      rethrow;
+    }
     final data = response.data['data'];
     final items = data is List ? data : data?['items'];
     if (items is! List) return const [];

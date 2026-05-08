@@ -1,8 +1,8 @@
-// Tujuan: Menampilkan detail booking dengan konten yang lebih setara dengan website: ringkasan provider, detail booking, lokasi, status history yang jelas, review, dan pembatalan dengan tile ringkasan kecil yang konsisten terpusat.
+// Tujuan: Menampilkan detail booking dengan konten yang lebih setara dengan website: ringkasan provider dengan foto, ringkasan pesanan, lokasi, status history yang jelas, review yang hanya bisa dibuat satu kali, dan pembatalan dengan tile ringkasan kecil yang konsisten terpusat, grid dua kolom yang lebih rapat di mobile, serta styling aksi destruktif yang lebih jelas.
 // Caller: GoRouter /bookings/:id.
 // Dependensi: BookingProvider, BookingRepository, AppFormatters, AppPage/AppSectionCard/AppStatusPill/AppMessageState, AppTheme, url_launcher.
 // Main Functions: _submitReview, _cancelBooking, _openMaps, _statusPresentation, _timelineTitle, build.
-// Side Effects: Fetch history booking, submit review, membatalkan booking ke backend, dan membuka Google Maps dengan timeline yang menampilkan alasan serta pelaku perubahan status.
+// Side Effects: Fetch history booking, submit review satu kali ke backend, membatalkan booking ke backend, dan membuka Google Maps dengan timeline yang menampilkan alasan serta pelaku perubahan status.
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -60,12 +60,22 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
         context,
       ).showSnackBar(const SnackBar(content: Text('Review berhasil dikirim')));
     } catch (e) {
+      final raw = e.toString();
+      if (raw.contains('409') || raw.toLowerCase().contains('already exists')) {
+        ref.invalidate(bookingDetailProvider(widget.bookingId));
+      }
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Gagal kirim review: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            raw.contains('409') || raw.toLowerCase().contains('already exists')
+                ? 'Review untuk layanan ini sudah pernah dikirim dan tidak bisa diubah.'
+                : 'Gagal kirim review: $e',
+          ),
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() => _submitting = false);
@@ -102,6 +112,10 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
               child: const Text('Tutup'),
             ),
             FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFDC2626),
+                foregroundColor: Colors.white,
+              ),
               onPressed: () => Navigator.of(context).pop(true),
               child: const Text('Batalkan Booking'),
             ),
@@ -341,13 +355,8 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
                 children: [
                   Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
                     children: [
-                      TextButton.icon(
-                        onPressed: () => Navigator.of(context).maybePop(),
-                        icon: const Icon(Icons.arrow_back_rounded),
-                        label: const Text('Kembali ke riwayat booking'),
-                      ),
-                      const Spacer(),
                       AppStatusPill(
                         label: statusPresentation.label,
                         color: statusPresentation.color,
@@ -364,6 +373,7 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                             _ProviderSummaryCard(
                               providerName: _providerName(booking),
                               bookingCode: _bookingCode(booking),
+                              providerImageUrl: booking.providerImageUrl,
                               locationLabel: 'Lokasi provider',
                               serviceLabel:
                                   booking.serviceTypeName ?? 'Layanan',
@@ -400,6 +410,7 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                             child: _ProviderSummaryCard(
                               providerName: _providerName(booking),
                               bookingCode: _bookingCode(booking),
+                              providerImageUrl: booking.providerImageUrl,
                               locationLabel: 'Lokasi provider',
                               serviceLabel:
                                   booking.serviceTypeName ?? 'Layanan',
@@ -447,6 +458,58 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
   }
 
   Widget _buildReviewSection(Booking booking) {
+    if (booking.review != null) {
+      final review = booking.review!;
+      return AppSectionCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const AppSectionHeader(
+              title: 'Rating & Review',
+              subtitle:
+                  'Ulasan untuk layanan ini sudah tersimpan dan tidak bisa diubah lagi.',
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: List.generate(5, (index) {
+                final active = index < review.rating;
+                return Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: Icon(
+                    active ? Icons.star_rounded : Icons.star_outline_rounded,
+                    color: active ? AppTheme.accent : AppTheme.border,
+                    size: 22,
+                  ),
+                );
+              }),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              '${review.rating}/5',
+              style: Theme.of(
+                context,
+              ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900),
+            ),
+            if ((review.comment ?? '').trim().isNotEmpty) ...[
+              const SizedBox(height: 14),
+              _NotePanel(
+                title: 'Komentar Anda',
+                text: review.comment!,
+                icon: Icons.rate_review_outlined,
+              ),
+            ],
+            if ((review.createdAt ?? '').trim().isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Dikirim pada ${AppFormatters.toTimelineLabel(review.createdAt!)}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
     if (booking.status == 'completed') {
       return AppSectionCard(
         child: Column(
@@ -476,12 +539,15 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
               decoration: const InputDecoration(labelText: 'Komentar review'),
             ),
             const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: _submitting ? null : _submitReview,
-              icon: Icon(
-                _submitting ? Icons.sync_rounded : Icons.star_outline_rounded,
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: _submitting ? null : _submitReview,
+                icon: Icon(
+                  _submitting ? Icons.sync_rounded : Icons.star_outline_rounded,
+                ),
+                label: Text(_submitting ? 'Mengirim...' : 'Kirim Review'),
               ),
-              label: Text(_submitting ? 'Mengirim...' : 'Kirim Review'),
             ),
           ],
         ),
@@ -506,12 +572,14 @@ class _ProviderSummaryCard extends StatelessWidget {
   const _ProviderSummaryCard({
     required this.providerName,
     required this.bookingCode,
+    required this.providerImageUrl,
     required this.locationLabel,
     required this.serviceLabel,
   });
 
   final String providerName;
   final String bookingCode;
+  final String? providerImageUrl;
   final String locationLabel;
   final String serviceLabel;
 
@@ -534,21 +602,54 @@ class _ProviderSummaryCard extends StatelessWidget {
             width: double.infinity,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(22),
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [AppTheme.brandDark, AppTheme.brand],
-              ),
+              color: AppTheme.surface,
             ),
-            child: Center(
-              child: Text(
-                initials.isEmpty ? 'PR' : initials,
-                style: Theme.of(context).textTheme.headlineLarge?.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            ),
+            clipBehavior: Clip.antiAlias,
+            child: providerImageUrl != null && providerImageUrl!.isNotEmpty
+                ? Image.network(
+                    providerImageUrl!,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) {
+                      return Container(
+                        decoration: const BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [AppTheme.brandDark, AppTheme.brand],
+                          ),
+                        ),
+                        child: Center(
+                          child: Text(
+                            initials.isEmpty ? 'PR' : initials,
+                            style: Theme.of(context).textTheme.headlineLarge
+                                ?.copyWith(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                          ),
+                        ),
+                      );
+                    },
+                  )
+                : Container(
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [AppTheme.brandDark, AppTheme.brand],
+                      ),
+                    ),
+                    child: Center(
+                      child: Text(
+                        initials.isEmpty ? 'PR' : initials,
+                        style: Theme.of(context).textTheme.headlineLarge
+                            ?.copyWith(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w900,
+                            ),
+                      ),
+                    ),
+                  ),
           ),
           const SizedBox(height: 18),
           Text(
@@ -618,7 +719,7 @@ class _BookingDetailBody extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const AppSectionHeader(
-                title: 'Detail Booking',
+                title: 'Ringkasan Pesanan',
                 subtitle:
                     'Ringkasan informasi pesanan, koordinat lokasi, dan total biaya.',
               ),
@@ -668,11 +769,6 @@ class _BookingDetailBody extends StatelessWidget {
                                         durationLabel.replaceAll(' jam', ''),
                                       )),
                           ),
-                  ),
-                  _InfoChipTile(
-                    icon: Icons.badge_outlined,
-                    label: 'Booking ID',
-                    value: booking.id,
                   ),
                 ],
               ),
@@ -778,6 +874,10 @@ class _BookingDetailBody extends StatelessWidget {
                 ),
                 const SizedBox(width: 12),
                 FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFFDC2626),
+                    foregroundColor: Colors.white,
+                  ),
                   onPressed: onCancel,
                   child: const Text('Batalkan Booking'),
                 ),
@@ -833,17 +933,21 @@ class _DetailGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 12,
-      runSpacing: 12,
-      children: children
-          .map(
-            (child) => SizedBox(
-              width: MediaQuery.sizeOf(context).width >= 900 ? 220 : 160,
-              child: child,
-            ),
-          )
-          .toList(),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final useTwoColumns = constraints.maxWidth >= 280;
+        final itemWidth = useTwoColumns
+            ? (constraints.maxWidth - 12) / 2
+            : constraints.maxWidth;
+
+        return Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: children
+              .map((child) => SizedBox(width: itemWidth, child: child))
+              .toList(),
+        );
+      },
     );
   }
 }

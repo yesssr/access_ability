@@ -1,12 +1,12 @@
-// Tujuan: Menyediakan form order booking yang mengikuti website, termasuk ringkasan provider, preset availability, lokasi booking, dan estimasi harga.
+// Tujuan: Menyediakan form order booking yang mengikuti website, termasuk ringkasan provider, preset availability, lokasi booking berbasis peta OpenStreetMap, GPS lokasi saat ini, estimasi harga, CTA submit yang lebih tegas di mobile, dan transisi sukses yang tetap menjaga back stack user.
 // Caller: GoRouter /booking/new.
-// Dependensi: BookingRepository, providerDetailProvider, AppFormatters, AppPage/AppSectionCard/AppStatusPill/AppMessageState, AppTheme.
-// Main Functions: _pickDate, _pickTime, _applyAvailability, _submit, _buildProviderSummary, _buildBookingForm, build.
-// Side Effects: Create booking lalu navigasi ke detail booking dan menampilkan feedback submit.
+// Dependensi: BookingRepository, providerDetailProvider, geolocator, LocationPickerMap, AppFormatters, AppPage/AppSectionCard/AppStatusPill/AppMessageState, AppTheme.
+// Main Functions: _pickDate, _pickTime, _applyAvailability, _ensureLocationAccess, _useCurrentLocation, _setCoordinates, _submit, _buildProviderSummary, _buildBookingForm, build.
+// Side Effects: Meminta izin lokasi perangkat, membuka pengaturan lokasi/aplikasi bila perlu, mengambil GPS saat ini, mengubah koordinat booking dari tap peta, create booking lalu transisi ke list booking dan detail booking, serta menampilkan feedback submit.
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../models/provider.dart';
@@ -15,6 +15,7 @@ import '../../providers/provider_list_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/formatters.dart';
 import '../../widgets/app_ui.dart';
+import '../../widgets/location_picker_map.dart';
 
 class BookingOrderScreen extends ConsumerStatefulWidget {
   const BookingOrderScreen({super.key, this.providerId});
@@ -37,6 +38,7 @@ class _BookingOrderScreenState extends ConsumerState<BookingOrderScreen> {
   final _notesController = TextEditingController();
 
   bool _loading = false;
+  bool _requestingLocation = false;
   int? _selectedServiceTypeId;
   String? _submitError;
 
@@ -107,11 +109,92 @@ class _BookingOrderScreenState extends ConsumerState<BookingOrderScreen> {
     return AppFormatters.dateYmd(today.add(Duration(days: delta)));
   }
 
+  double? _parseCoordinate(TextEditingController controller) {
+    return double.tryParse(controller.text.trim());
+  }
+
+  void _setCoordinates(double latitude, double longitude) {
+    _latController.text = latitude.toStringAsFixed(6);
+    _lngController.text = longitude.toStringAsFixed(6);
+    setState(() {
+      _submitError = null;
+    });
+  }
+
   void _applyAvailability(ProviderAvailability availability) {
     _bookingDateController.text = _nextDateForDay(availability.dayOfWeek);
     _startController.text = availability.startTime.substring(0, 5);
     _endController.text = availability.endTime.substring(0, 5);
     setState(() {});
+  }
+
+  Future<void> _useCurrentLocation() async {
+    setState(() {
+      _requestingLocation = true;
+      _submitError = null;
+    });
+
+    try {
+      await _ensureLocationAccess();
+
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+        ),
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      _setCoordinates(position.latitude, position.longitude);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Lokasi saat ini berhasil digunakan')),
+      );
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _submitError = error.toString().replaceFirst('Exception: ', '').trim();
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _requestingLocation = false);
+      }
+    }
+  }
+
+  Future<void> _ensureLocationAccess() async {
+    var permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+    }
+
+    if (permission == LocationPermission.denied) {
+      throw Exception(
+        'Izin lokasi ditolak. Izinkan akses lokasi agar aplikasi bisa memakai GPS saat ini.',
+      );
+    }
+
+    if (permission == LocationPermission.deniedForever) {
+      final opened = await Geolocator.openAppSettings();
+      throw Exception(
+        opened
+            ? 'Izin lokasi diblokir permanen. Pengaturan aplikasi sudah dibuka, aktifkan akses lokasi lalu coba lagi.'
+            : 'Izin lokasi diblokir permanen. Buka pengaturan aplikasi lalu aktifkan akses lokasi.',
+      );
+    }
+
+    final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    if (!serviceEnabled) {
+      final opened = await Geolocator.openLocationSettings();
+      throw Exception(
+        opened
+            ? 'Layanan lokasi perangkat sedang nonaktif. Pengaturan lokasi sudah dibuka, aktifkan GPS lalu coba lagi.'
+            : 'Layanan lokasi perangkat sedang nonaktif. Aktifkan GPS lalu coba lagi.',
+      );
+    }
   }
 
   Future<void> _pickDate() async {
@@ -219,7 +302,11 @@ class _BookingOrderScreenState extends ConsumerState<BookingOrderScreen> {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('Booking berhasil dibuat')));
-      context.go('/bookings/$bookingId');
+      final router = GoRouter.of(context);
+      router.go('/bookings');
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        router.push('/bookings/$bookingId');
+      });
     } catch (error) {
       if (!mounted) {
         return;
@@ -368,48 +455,6 @@ class _BookingOrderScreenState extends ConsumerState<BookingOrderScreen> {
                 onChanged: (value) =>
                     setState(() => _selectedServiceTypeId = value),
               ),
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: AppTheme.surface,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: AppTheme.border),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: AppTheme.brand.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: const Icon(
-                        Icons.receipt_long_outlined,
-                        color: AppTheme.brandDark,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Estimasi biaya',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            AppFormatters.toIdr(estimate),
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
             ],
           ),
         ),
@@ -516,11 +561,75 @@ class _BookingOrderScreenState extends ConsumerState<BookingOrderScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const AppSectionHeader(
-                title: 'Lokasi booking',
+                title: 'Estimasi biaya',
                 subtitle:
-                    'Masukkan alamat lokasi dan koordinat agar provider mudah menemukan titik layanan.',
+                    'Biaya dihitung dari tarif per jam provider dan durasi layanan yang Anda pilih.',
               ),
               const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: AppTheme.surface,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: AppTheme.border),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: AppTheme.brand.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: const Icon(
+                        Icons.receipt_long_outlined,
+                        color: AppTheme.brandDark,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Estimasi biaya',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            AppFormatters.toIdr(estimate),
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        AppSectionCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const AppSectionHeader(
+                title: 'Lokasi booking',
+                subtitle:
+                    'Ketuk titik di peta atau gunakan GPS perangkat agar provider mudah menemukan lokasi layanan.',
+              ),
+              const SizedBox(height: 16),
+              LocationPickerMap(
+                latitude: _parseCoordinate(_latController),
+                longitude: _parseCoordinate(_lngController),
+                requestingLocation: _requestingLocation,
+                onUseCurrentLocation: _useCurrentLocation,
+                onLocationPicked: (point) =>
+                    _setCoordinates(point.latitude, point.longitude),
+              ),
+              const SizedBox(height: 14),
               TextField(
                 controller: _locationAddressController,
                 maxLines: 2,
@@ -535,14 +644,11 @@ class _BookingOrderScreenState extends ConsumerState<BookingOrderScreen> {
                   Expanded(
                     child: TextFormField(
                       controller: _latController,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                        signed: true,
+                      readOnly: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Latitude',
+                        prefixIcon: Icon(Icons.place_outlined),
                       ),
-                      inputFormatters: [
-                        FilteringTextInputFormatter.allow(RegExp(r'[-0-9.]')),
-                      ],
-                      decoration: const InputDecoration(labelText: 'Latitude'),
                       validator: (value) =>
                           (value == null || value.trim().isEmpty)
                           ? 'Latitude wajib diisi'
@@ -553,14 +659,11 @@ class _BookingOrderScreenState extends ConsumerState<BookingOrderScreen> {
                   Expanded(
                     child: TextFormField(
                       controller: _lngController,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                        signed: true,
+                      readOnly: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Longitude',
+                        prefixIcon: Icon(Icons.explore_outlined),
                       ),
-                      inputFormatters: [
-                        FilteringTextInputFormatter.allow(RegExp(r'[-0-9.]')),
-                      ],
-                      decoration: const InputDecoration(labelText: 'Longitude'),
                       validator: (value) =>
                           (value == null || value.trim().isEmpty)
                           ? 'Longitude wajib diisi'
@@ -571,7 +674,7 @@ class _BookingOrderScreenState extends ConsumerState<BookingOrderScreen> {
               ),
               const SizedBox(height: 10),
               Text(
-                'Tip: salin koordinat dari Google Maps agar lokasi booking lebih akurat.',
+                'Tip: pilih titik di peta atau gunakan lokasi saat ini agar koordinat booking lebih akurat.',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
@@ -630,12 +733,17 @@ class _BookingOrderScreenState extends ConsumerState<BookingOrderScreen> {
           ),
         ],
         const SizedBox(height: 18),
-        FilledButton.icon(
-          onPressed: _loading ? null : _submit,
-          icon: Icon(
-            _loading ? Icons.sync_rounded : Icons.check_circle_outline_rounded,
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            onPressed: _loading ? null : _submit,
+            icon: Icon(
+              _loading
+                  ? Icons.sync_rounded
+                  : Icons.check_circle_outline_rounded,
+            ),
+            label: Text(_loading ? 'Membuat booking...' : 'Konfirmasi booking'),
           ),
-          label: Text(_loading ? 'Membuat booking...' : 'Konfirmasi booking'),
         ),
       ],
     );
@@ -661,22 +769,6 @@ class _BookingOrderScreenState extends ConsumerState<BookingOrderScreen> {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          TextButton.icon(
-                            onPressed: () =>
-                                context.go('/providers/${provider.id}'),
-                            icon: const Icon(Icons.arrow_back_rounded),
-                            label: const Text('Kembali ke detail provider'),
-                          ),
-                          const Spacer(),
-                          TextButton(
-                            onPressed: () => context.go('/bookings'),
-                            child: const Text('Lihat riwayat booking'),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
                       _buildProviderSummary(provider),
                       const SizedBox(height: 16),
                       _buildBookingForm(provider),

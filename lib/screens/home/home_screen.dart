@@ -1,4 +1,4 @@
-// Tujuan: Menampilkan landing screen sebelum login dengan visual yang lebih modern, menonjolkan manfaat inti, dan mengarahkan user ke jalur masuk yang paling relevan.
+// Tujuan: Menampilkan landing screen sebelum login dengan visual yang lebih modern, menonjolkan manfaat inti, dan mengarahkan user ke jalur masuk yang paling relevan dengan CTA full-width yang lebih natural di mobile.
 // Caller: GoRouter route /.
 // Dependensi: GoRouter, AppPage, AppSectionCard, AppTheme.
 // Main Functions: HomeScreen.build.
@@ -139,10 +139,13 @@ class HomeScreen extends StatelessWidget {
                       'Buat akun lebih dulu untuk mulai memesan layanan dan menyimpan riwayat booking Anda.',
                 ),
                 const SizedBox(height: 16),
-                FilledButton.tonalIcon(
-                  onPressed: () => context.push('/auth/register'),
-                  icon: const Icon(Icons.person_add_alt_1_rounded),
-                  label: const Text('Daftar sebagai user'),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.tonalIcon(
+                    onPressed: () => context.push('/auth/register'),
+                    icon: const Icon(Icons.person_add_alt_1_rounded),
+                    label: const Text('Daftar sebagai user'),
+                  ),
                 ),
               ],
             ),
@@ -398,14 +401,17 @@ class _RoleActionCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 16),
-          FilledButton.tonalIcon(
-            onPressed: onPressed,
-            style: FilledButton.styleFrom(
-              backgroundColor: tone.withValues(alpha: 0.12),
-              foregroundColor: tone,
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.tonalIcon(
+              onPressed: onPressed,
+              style: FilledButton.styleFrom(
+                backgroundColor: tone.withValues(alpha: 0.12),
+                foregroundColor: tone,
+              ),
+              icon: const Icon(Icons.arrow_forward_rounded),
+              label: Text(buttonLabel),
             ),
-            icon: const Icon(Icons.arrow_forward_rounded),
-            label: Text(buttonLabel),
           ),
         ],
       ),

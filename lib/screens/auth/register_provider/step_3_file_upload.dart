@@ -1,4 +1,4 @@
-// Tujuan: Menampilkan langkah upload file registrasi provider dengan kartu upload yang lebih jelas, modern, dan status kelengkapan yang lebih mudah dipahami.
+// Tujuan: Menampilkan langkah upload file registrasi provider dengan kartu upload yang lebih jelas, modern, status kelengkapan yang lebih mudah dipahami, dan tombol picker dokumen yang penuh lebar di mobile.
 // Caller: RegisterProviderScreen.
 // Dependensi: dart:io File, AppSectionCard/AppSectionHeader, AppTheme.
 // Main Functions: Step3FileUpload.build, _UploadCard.build, _RequirementItem.build, _formatFileSize.
@@ -291,10 +291,13 @@ class _UploadCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 16),
-          OutlinedButton.icon(
-            onPressed: onPressed,
-            icon: const Icon(Icons.upload_file_outlined),
-            label: Text(buttonLabel),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: onPressed,
+              icon: const Icon(Icons.upload_file_outlined),
+              label: Text(buttonLabel),
+            ),
           ),
           const SizedBox(height: 12),
           if (fileName != null) ...[

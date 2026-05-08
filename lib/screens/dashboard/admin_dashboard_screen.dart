@@ -1,8 +1,8 @@
-// Tujuan: Menampilkan dashboard admin yang mengikuti isi website, yaitu entry hub verifikasi provider dan daftar provider yang menunggu review.
+// Tujuan: Menampilkan dashboard admin yang mengikuti isi website, yaitu entry hub verifikasi provider dan daftar provider yang menunggu review dengan hierarki warna dan posisi aksi yang konsisten.
 // Caller: GoRouter /dashboard/admin.
 // Dependensi: AuthProvider, ProviderRepository, AppBottomNavigation, model ProviderProfile, AppPage/AppSectionCard/AppMessageState, AppTheme.
 // Main Functions: AdminDashboardScreen.build, _loadProviders, _verify, _ActionCard.build, _VerificationCard.build.
-// Side Effects: GET /api/v1/providers dan PATCH /api/v1/providers/:id/verification.
+// Side Effects: GET /api/v1/providers dan PATCH /api/v1/providers/:id/verification, dengan tombol tolak di kiri dan verifikasi di kanan agar pola baca aksi lebih jelas.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -384,18 +384,22 @@ class _VerificationCard extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: FilledButton.icon(
-                  onPressed: onApprove,
-                  icon: const Icon(Icons.verified_rounded),
-                  label: const Text('Verifikasi'),
+                child: OutlinedButton.icon(
+                  onPressed: onReject,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFFB91C1C),
+                    side: const BorderSide(color: Color(0xFFFCA5A5)),
+                  ),
+                  icon: const Icon(Icons.close_rounded),
+                  label: const Text('Tolak'),
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: onReject,
-                  icon: const Icon(Icons.close_rounded),
-                  label: const Text('Tolak'),
+                child: FilledButton.icon(
+                  onPressed: onApprove,
+                  icon: const Icon(Icons.verified_rounded),
+                  label: const Text('Verifikasi'),
                 ),
               ),
             ],

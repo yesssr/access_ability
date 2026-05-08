@@ -1,8 +1,8 @@
-// Tujuan: Adapter HTTP untuk create/list/detail/history/review/status booking, termasuk aksi provider seperti accept, reject, complete, dan cancel.
+// Tujuan: Adapter HTTP untuk create/list/detail/history/review/status booking, termasuk aksi provider seperti accept, reject, complete, cancel, dan lookup booking yang sudah pernah direview user.
 // Caller: BookingRepository dan provider dashboard.
 // Dependensi: ApiClient dan model Booking/BookingStatusHistory.
-// Main Functions: fetchMyBookings, fetchBookingDetail, createBooking, submitReview, acceptBooking, rejectBooking, completeBooking, cancelBooking.
-// Side Effects: HTTP request ke /api/v1/bookings dan /api/v1/reviews; status booking dapat berubah.
+// Main Functions: fetchMyBookings, fetchBookingDetail, fetchMyReviewedBookingIds, createBooking, submitReview, acceptBooking, rejectBooking, completeBooking, cancelBooking.
+// Side Effects: HTTP request ke /api/v1/bookings dan /api/v1/reviews; status booking dapat berubah dan daftar booking terulas user dapat dibaca untuk indikator UI tanpa fetch detail per item.
 
 import '../models/booking.dart';
 import 'api_client.dart';
@@ -29,6 +29,35 @@ class BookingService {
     final response = await _apiClient.dio.get('/api/v1/bookings/$bookingId');
     final booking = response.data['data']?['booking'] as Map<String, dynamic>;
     return Booking.fromJson(booking);
+  }
+
+  Future<Set<String>> fetchMyReviewedBookingIds() async {
+    final reviewedIds = <String>{};
+    var page = 1;
+    var totalPages = 1;
+
+    do {
+      final response = await _apiClient.dio.get(
+        '/api/v1/reviews/me',
+        queryParameters: {'page': page, 'limit': 50},
+      );
+      final data = response.data['data'];
+      final items = data?['items'];
+      if (items is List) {
+        for (final item in items.whereType<Map<String, dynamic>>()) {
+          final bookingId = (item['booking_id'] ?? '').toString();
+          if (bookingId.isNotEmpty) {
+            reviewedIds.add(bookingId);
+          }
+        }
+      }
+      totalPages =
+          int.tryParse((data?['pagination']?['total_pages'] ?? 1).toString()) ??
+          1;
+      page += 1;
+    } while (page <= totalPages);
+
+    return reviewedIds;
   }
 
   Future<List<BookingStatusHistory>> fetchBookingHistory(

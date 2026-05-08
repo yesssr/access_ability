@@ -1,8 +1,8 @@
-// Tujuan: Menampilkan daftar sertifikat provider dan upload dokumen dengan tampilan yang lebih modern, jelas, dan profesional di dalam shell tab profil provider.
+// Tujuan: Menampilkan daftar sertifikat provider dan upload dokumen dengan tampilan yang lebih modern, jelas, profesional, serta warna dan posisi aksi yang konsisten di dalam shell tab profil provider.
 // Caller: ProviderDashboardScreen pada tab Sertifikat dan ProviderProfileScreen pada tab Sertifikat.
 // Dependensi: ProviderCertificate, certificateUploadProvider, EmptyState, AppFormatters, AppTheme, AppSectionCard, AppMediaPicker.
 // Main Functions: CertificateTab.build, _pickFile, _uploadCertificate, CertificateCard.build.
-// Side Effects: Membuka kamera/galeri/file picker lalu POST/DELETE /api/v1/providers/me/certifications, dengan intro section opsional dan aksi responsif agar tidak overflow di layar sempit.
+// Side Effects: Membuka kamera/galeri/file picker lalu POST/DELETE /api/v1/providers/me/certifications, dengan intro section opsional dan aksi responsif agar tidak overflow di layar sempit serta tombol negatif di kiri dan konfirmasi di kanan.
 
 import 'dart:io';
 
@@ -313,6 +313,13 @@ class _CertificateTabState extends ConsumerState<CertificateTab> {
                   spacing: 8,
                   childHeight: 44,
                   children: [
+                    OutlinedButton.icon(
+                      onPressed: uploadState.isLoading
+                          ? null
+                          : () => setState(() => _showUploadForm = false),
+                      icon: const Icon(Icons.close_rounded),
+                      label: const Text('Batal'),
+                    ),
                     FilledButton.icon(
                       onPressed: uploadState.isLoading
                           ? null
@@ -323,13 +330,6 @@ class _CertificateTabState extends ConsumerState<CertificateTab> {
                             ? 'Mengunggah...'
                             : 'Unggah dokumen',
                       ),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: uploadState.isLoading
-                          ? null
-                          : () => setState(() => _showUploadForm = false),
-                      icon: const Icon(Icons.close_rounded),
-                      label: const Text('Batal'),
                     ),
                   ],
                 ),
@@ -455,7 +455,10 @@ class CertificateCard extends StatelessWidget {
               ),
               IconButton(
                 tooltip: 'Hapus sertifikat',
-                icon: const Icon(Icons.delete_outline, color: Colors.red),
+                icon: const Icon(
+                  Icons.delete_outline,
+                  color: Color(0xFFB91C1C),
+                ),
                 onPressed: onDelete,
               ),
             ],

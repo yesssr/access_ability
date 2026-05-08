@@ -1,8 +1,8 @@
-// Tujuan: Menampilkan riwayat booking user dengan konten yang lebih setara dengan website, termasuk filter status, CTA booking baru, dan kartu booking yang lebih informatif.
+// Tujuan: Menampilkan riwayat booking user dengan konten yang lebih setara dengan website, termasuk filter status, CTA booking baru, indikator booking yang sudah dinilai, dan kartu booking yang lebih informatif dengan navigasi detail yang tetap menjaga back stack.
 // Caller: GoRouter /bookings.
 // Dependensi: booking_provider, AppBottomNavigation, AppPage/AppSectionCard/AppMessageState, AppTheme, AppFormatters.
 // Main Functions: BookingListScreen.build, _BookingHistoryCard.build, _statusConfig.
-// Side Effects: Fetch booking list, refresh data, dan navigasi ke detail booking.
+// Side Effects: Fetch booking list, fetch daftar booking yang sudah direview untuk indikator UI, refresh data, dan navigasi ke detail booking tanpa mengganti screen asal.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -63,6 +63,7 @@ class BookingListScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final selectedStatus = ref.watch(bookingStatusFilterProvider) ?? 'all';
     final bookingAsync = ref.watch(myBookingListProvider);
+    final reviewedIdsAsync = ref.watch(myReviewedBookingIdsProvider);
 
     return AppPage(
       appBar: AppBar(title: const Text('Booking')),
@@ -191,7 +192,10 @@ class BookingListScreen extends ConsumerWidget {
                       _BookingHistoryCard(
                         booking: item,
                         config: _statusConfig(item.status),
-                        onTap: () => context.go('/bookings/${item.id}'),
+                        isReviewed:
+                            reviewedIdsAsync.valueOrNull?.contains(item.id) ??
+                            false,
+                        onTap: () => context.push('/bookings/${item.id}'),
                       ),
                   ],
                 );
@@ -216,11 +220,13 @@ class _BookingHistoryCard extends StatelessWidget {
   const _BookingHistoryCard({
     required this.booking,
     required this.config,
+    required this.isReviewed,
     required this.onTap,
   });
 
   final Booking booking;
   final ({String label, Color color, Color background}) config;
+  final bool isReviewed;
   final VoidCallback onTap;
 
   String get _providerName =>
@@ -308,6 +314,41 @@ class _BookingHistoryCard extends StatelessWidget {
                             _providerName,
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
+                          if (isReviewed) ...[
+                            const SizedBox(height: 10),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFFFBEB),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: const Color(0xFFFDE68A),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.star_rounded,
+                                    size: 14,
+                                    color: AppTheme.accent,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    'Sudah dinilai',
+                                    style: Theme.of(context).textTheme.bodySmall
+                                        ?.copyWith(
+                                          color: const Color(0xFFB45309),
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),

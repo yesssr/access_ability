@@ -1,8 +1,8 @@
-// Tujuan: Repository provider dengan cache TTL untuk listing/detail/profil/certificate/availability/review/specialization dan aksi admin termasuk update lokasi provider.
+// Tujuan: Repository provider dengan cache TTL untuk listing/detail/profil/certificate/availability/review/specialization dan aksi admin termasuk update lokasi provider serta invalidasi cache profil saat foto user provider berubah.
 // Caller: provider screens, provider dashboard, admin dashboard, register provider flow.
 // Dependensi: ProviderService, CacheService, model provider/location/service/certificate/review.
-// Main Functions: getProviders, getProviderDetail, getCurrentProviderProfile, getCertificates, create/update/delete availability, getProviderReviews, getSpecializations, verifyProvider.
-// Side Effects: Cache read/write/delete dan HTTP write provider actions via service, termasuk invalidasi cache setelah perubahan province/regency.
+// Main Functions: getProviders, getProviderDetail, getCurrentProviderProfile, clearProviderCaches, getCertificates, create/update/delete availability, getProviderReviews, getSpecializations, verifyProvider.
+// Side Effects: Cache read/write/delete dan HTTP write provider actions via service, termasuk invalidasi cache setelah perubahan province/regency atau foto profil provider.
 
 import 'dart:convert';
 import 'dart:io';
@@ -92,6 +92,10 @@ class ProviderRepository {
 
   Future<List<LocationItem>> getRegencies(String provinceId) async =>
       await _service.fetchRegencies(provinceId);
+
+  Future<void> clearProviderCaches() async {
+    await _cacheService.clearByPrefix('provider:');
+  }
 
   // Current provider profile
   Future<ProviderProfile> getCurrentProviderProfile() async {

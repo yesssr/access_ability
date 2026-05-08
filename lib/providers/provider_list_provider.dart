@@ -1,7 +1,10 @@
-// FILE: lib/providers/provider_list_provider.dart
-// PURPOSE: Manage provider search list and selected provider detail state.
-// Handles pagination, sorting, and filtering via state mutations.
+// Tujuan: Mengelola state list dan detail provider untuk pencarian user, termasuk debug log query akhir saat fetch gagal.
+// Caller: ProviderSearchScreen dan ProviderDetailScreen.
+// Dependensi: Riverpod, providerRepositoryProvider, model ProviderProfile/PaginatedList/SortOrder.
+// Main Functions: providerQueryProvider, providerSortProvider, providerListProvider, providerDetailProvider.
+// Side Effects: Memicu fetch provider/detail ke repository dan debug print query akhir saat terjadi error.
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/provider.dart';
@@ -26,9 +29,19 @@ final providerListProvider =
         finalQuery['sort'] = sort.toString();
       }
 
-      return ref
-          .watch(providerRepositoryProvider)
-          .getProviders(query: finalQuery);
+      try {
+        return ref
+            .watch(providerRepositoryProvider)
+            .getProviders(query: finalQuery);
+      } catch (error) {
+        if (kDebugMode) {
+          debugPrint(
+            '[ProviderListProvider] providerListProvider error -> '
+            'query=$finalQuery, error=$error',
+          );
+        }
+        rethrow;
+      }
     });
 
 final providerDetailProvider = FutureProvider.family<ProviderProfile, String>((

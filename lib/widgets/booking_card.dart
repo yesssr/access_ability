@@ -1,10 +1,11 @@
-// Tujuan: Menampilkan kartu booking yang lebih rapi, proporsional, dengan mode tampilan user/provider dan akses detail cepat melalui klik atau bottom sheet serta timeline detail provider yang lebih lengkap.
+// Tujuan: Menampilkan kartu booking yang lebih rapi, proporsional, dengan mode tampilan user/provider, akses detail cepat melalui klik atau bottom sheet, timeline detail provider yang lebih lengkap, link lokasi Google Maps yang bisa dibuka provider, dan hierarki warna aksi yang lebih konsisten.
 // Caller: BookingListScreen dan ProviderDashboardScreen.
-// Dependensi: Booking, AppFormatters, AppSectionCard, AppStatusPill, AppTheme.
-// Main Functions: BookingCard.build, _handleTap.
-// Side Effects: Menampilkan bottom sheet detail booking saat kartu diketuk tanpa handler navigasi eksternal, dapat memicu fetch detail/history booking, dan dapat memicu aksi reject provider dengan alignment tile ringkas yang konsisten.
+// Dependensi: Booking, AppFormatters, AppSectionCard, AppStatusPill, AppTheme, url_launcher.
+// Main Functions: BookingCard.build, _handleTap, _googleMapsUrl, _openGoogleMaps.
+// Side Effects: Menampilkan bottom sheet detail booking saat kartu diketuk tanpa handler navigasi eksternal, dapat memicu fetch detail/history booking, membuka Google Maps dari detail provider, dan dapat memicu aksi reject provider dengan alignment tile ringkas serta warna aksi yang konsisten.
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../models/booking.dart';
 import '../theme/app_theme.dart';
@@ -170,6 +171,25 @@ class BookingCard extends StatelessWidget {
     return joined.isEmpty ? trimmed.substring(0, 1).toUpperCase() : joined;
   }
 
+  String? _googleMapsUrl(Booking detailBooking) {
+    final notes = detailBooking.requestNotes ?? '';
+    final matched = RegExp(
+      r'https://www\.google\.com/maps\?q=[^\s]+',
+    ).firstMatch(notes);
+    if (matched != null) {
+      return matched.group(0);
+    }
+    if (detailBooking.locationLat == null ||
+        detailBooking.locationLng == null) {
+      return null;
+    }
+    return 'https://www.google.com/maps?q=${detailBooking.locationLat},${detailBooking.locationLng}';
+  }
+
+  Future<void> _openGoogleMaps(String url) async {
+    await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+  }
+
   void _handleTap(BuildContext context) {
     if (onTap != null) {
       onTap!();
@@ -269,6 +289,7 @@ class BookingCard extends StatelessWidget {
                                 terminalHistory != null
                                 ? _historyActorLabel(terminalHistory)
                                 : null;
+                            final googleMapsUrl = _googleMapsUrl(detailBooking);
 
                             return Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -441,6 +462,30 @@ class BookingCard extends StatelessWidget {
                                     borderColor: const Color(0xFFFECACA),
                                   ),
                                 ],
+                                if (googleMapsUrl != null) ...[
+                                  const SizedBox(height: 12),
+                                  _BottomSheetNotePanel(
+                                    title: 'Link Google Maps',
+                                    icon: Icons.map_outlined,
+                                    text: googleMapsUrl,
+                                    textWidget: InkWell(
+                                      onTap: () =>
+                                          _openGoogleMaps(googleMapsUrl),
+                                      child: Text(
+                                        googleMapsUrl,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodyMedium
+                                            ?.copyWith(
+                                              color: AppTheme.info,
+                                              decoration:
+                                                  TextDecoration.underline,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                                 const SizedBox(height: 18),
                                 if (snapshot.connectionState ==
                                     ConnectionState.waiting)
@@ -547,7 +592,7 @@ class BookingCard extends StatelessWidget {
                           ),
                         ],
                         const SizedBox(height: 18),
-                        FilledButton(
+                        OutlinedButton(
                           onPressed: () => Navigator.of(dialogContext).pop(),
                           child: const Text('Tutup'),
                         ),
@@ -862,6 +907,7 @@ class _BottomSheetNotePanel extends StatelessWidget {
     required this.title,
     required this.text,
     required this.icon,
+    this.textWidget,
     this.subtitle,
     this.tone = const Color(0xFFF8FAFC),
     this.borderColor = AppTheme.border,
@@ -870,6 +916,7 @@ class _BottomSheetNotePanel extends StatelessWidget {
   final String title;
   final String text;
   final IconData icon;
+  final Widget? textWidget;
   final String? subtitle;
   final Color tone;
   final Color borderColor;
@@ -908,7 +955,8 @@ class _BottomSheetNotePanel extends StatelessWidget {
                   ),
                 ],
                 const SizedBox(height: 6),
-                Text(text, style: Theme.of(context).textTheme.bodyMedium),
+                textWidget ??
+                    Text(text, style: Theme.of(context).textTheme.bodyMedium),
               ],
             ),
           ),

@@ -1,8 +1,8 @@
-// Tujuan: Menampilkan profil user yang mengikuti konten website, termasuk hero profil, ringkasan booking, edit akun, dan panel informasi akun/logout.
+// Tujuan: Menampilkan profil user yang mengikuti konten website, termasuk hero profil, ringkasan booking yang lebih ringkas di mobile, edit akun, dan panel informasi akun/logout.
 // Caller: GoRouter /profile.
 // Dependensi: AuthProvider, booking_provider, AppBottomNavigation, AppPage/AppSectionCard, AppTheme, custom form fields, AppMediaPicker.
 // Main Functions: UserProfileScreen.build, _pickProfileImage, _save.
-// Side Effects: PATCH /api/v1/users/me, fetch booking summary, membuka kamera/galeri untuk foto profil, dan logout dari auth storage.
+// Side Effects: PATCH /api/v1/users/me, fetch booking summary, membuka kamera/galeri untuk foto profil, dan logout dari auth storage dengan kartu ringkasan user yang lebih rapat dan tidak menggandakan judul screen.
 
 import 'dart:io';
 
@@ -110,8 +110,6 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
         children: [
-          Text('Profil Saya', style: Theme.of(context).textTheme.headlineSmall),
-          const SizedBox(height: 18),
           LayoutBuilder(
             builder: (context, constraints) {
               final stacked = constraints.maxWidth < 860;
@@ -212,23 +210,27 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
                       .where((item) => item.status == 'completed')
                       .length;
 
-                  final statsColumn = Column(
+                  final statsRow = Row(
                     children: [
-                      _ProfileStatCard(
-                        icon: Icons.event_available_rounded,
-                        label: 'Total Booking',
-                        value: '$total',
+                      Expanded(
+                        child: _ProfileStatCard(
+                          icon: Icons.event_available_rounded,
+                          label: 'Total Booking',
+                          value: '$total',
+                        ),
                       ),
-                      const SizedBox(height: 16),
-                      _ProfileStatCard(
-                        icon: Icons.verified_rounded,
-                        label: 'Layanan Selesai',
-                        value: '$completed',
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _ProfileStatCard(
+                          icon: Icons.verified_rounded,
+                          label: 'Layanan Selesai',
+                          value: '$completed',
+                        ),
                       ),
                     ],
                   );
 
-                  return statsColumn;
+                  return statsRow;
                 },
                 error: (_, _) => const SizedBox.shrink(),
                 loading: () => const SizedBox.shrink(),
@@ -394,34 +396,44 @@ class _ProfileStatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppSectionCard(
-      child: Column(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Container(
-            width: 62,
-            height: 62,
+            width: 48,
+            height: 48,
             decoration: BoxDecoration(
               color: const Color(0xFFF0FDF4),
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(16),
             ),
-            child: Icon(icon, color: AppTheme.brand, size: 30),
+            child: Icon(icon, color: AppTheme.brand, size: 24),
           ),
-          const SizedBox(height: 16),
-          Text(
-            value,
-            textAlign: TextAlign.center,
-            style: Theme.of(
-              context,
-            ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w900),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            textAlign: TextAlign.center,
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w800),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w800),
+                ),
+              ],
+            ),
           ),
         ],
       ),

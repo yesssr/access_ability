@@ -1,7 +1,7 @@
-// Tujuan: Mapping payload booking, identitas user/provider, waktu pembuatan, review, dan status history dari backend termasuk pelaku perubahan status booking.
+// Tujuan: Mapping payload booking, identitas user/provider termasuk foto provider, review existing, waktu pembuatan, dan status history dari backend termasuk pelaku perubahan status booking.
 // Caller: BookingService, BookingCard, booking screens, provider dashboard.
 // Dependensi: Payload /api/v1/bookings dan /api/v1/bookings/:id/history.
-// Main Functions: Booking.fromJson, BookingStatusHistory.fromJson, BookingHistoryActor.fromJson.
+// Main Functions: Booking.fromJson, BookingReview.fromJson, BookingStatusHistory.fromJson, BookingHistoryActor.fromJson.
 // Side Effects: Tidak ada; parsing data lokal.
 
 class Booking {
@@ -16,11 +16,13 @@ class Booking {
     required this.totalPrice,
     this.providerName,
     this.providerEmail,
+    this.providerImageUrl,
     this.userName,
     this.userEmail,
     this.serviceTypeName,
     this.requestNotes,
     this.cancelReason,
+    this.review,
     this.locationLat,
     this.locationLng,
     this.histories = const [],
@@ -36,11 +38,13 @@ class Booking {
   final double totalPrice;
   final String? providerName;
   final String? providerEmail;
+  final String? providerImageUrl;
   final String? userName;
   final String? userEmail;
   final String? serviceTypeName;
   final String? requestNotes;
   final String? cancelReason;
+  final BookingReview? review;
   final double? locationLat;
   final double? locationLng;
   final List<BookingStatusHistory> histories;
@@ -51,17 +55,25 @@ class Booking {
     final serviceType = json['service_type'];
     final serviceTypeCamel = json['serviceType'];
     final user = json['user'];
+    final review = json['review'];
     final historiesRaw = json['statusHistories'];
     String? providerName;
     String? providerEmail;
+    String? providerImageUrl;
     if (provider is Map<String, dynamic>) {
       providerName = provider['full_name']?.toString();
       providerEmail = provider['email']?.toString();
+      providerImageUrl =
+          provider['image_url']?.toString() ??
+          provider['profile_image_url']?.toString();
     } else if (providerProfile is Map) {
       final providerUser = providerProfile['user'];
       if (providerUser is Map) {
         providerName = providerUser['full_name']?.toString();
         providerEmail = providerUser['email']?.toString();
+        providerImageUrl =
+            providerUser['image_url']?.toString() ??
+            providerUser['profile_image_url']?.toString();
       }
     }
 
@@ -86,6 +98,11 @@ class Booking {
           0,
       providerName: providerName,
       providerEmail: providerEmail,
+      providerImageUrl:
+          providerImageUrl ??
+          json['provider_image_url']?.toString() ??
+          json['providerProfile']?['profile_image_url']?.toString() ??
+          json['providerProfile']?['image_url']?.toString(),
       userName: user is Map<String, dynamic>
           ? user['full_name']?.toString()
           : null,
@@ -95,6 +112,9 @@ class Booking {
       serviceTypeName: serviceTypeName,
       requestNotes: json['request_notes']?.toString(),
       cancelReason: json['cancel_reason']?.toString(),
+      review: review is Map<String, dynamic>
+          ? BookingReview.fromJson(review)
+          : null,
       locationLat: double.tryParse((json['location_lat'] ?? '').toString()),
       locationLng: double.tryParse((json['location_lng'] ?? '').toString()),
       histories: historiesRaw is List
@@ -103,6 +123,32 @@ class Booking {
                 .map(BookingStatusHistory.fromJson)
                 .toList()
           : const [],
+    );
+  }
+}
+
+class BookingReview {
+  const BookingReview({
+    required this.id,
+    required this.bookingId,
+    required this.rating,
+    this.comment,
+    this.createdAt,
+  });
+
+  final String id;
+  final String bookingId;
+  final int rating;
+  final String? comment;
+  final String? createdAt;
+
+  factory BookingReview.fromJson(Map<String, dynamic> json) {
+    return BookingReview(
+      id: (json['id'] ?? '').toString(),
+      bookingId: (json['booking_id'] ?? '').toString(),
+      rating: int.tryParse((json['rating'] ?? 0).toString()) ?? 0,
+      comment: json['comment']?.toString(),
+      createdAt: json['created_at']?.toString(),
     );
   }
 }

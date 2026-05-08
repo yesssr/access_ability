@@ -1,8 +1,8 @@
-// Tujuan: Menyediakan komponen UI bersama seperti shell layar, hero panel, section card, metric tile, dan state view.
+// Tujuan: Menyediakan komponen UI bersama seperti shell layar, hero panel, section card, metric tile, dan state view dengan ringkasan kecil yang konsisten terpusat.
 // Caller: Screen-screen utama dan widget presentasional.
 // Dependensi: Material widgets dan AppTheme.
 // Main Functions: AppPage, AppHeroPanel, AppSectionCard, AppStatusPill, AppMetricTile, AppMessageState, CenterLoading.
-// Side Effects: Tidak ada; hanya rendering UI konsisten.
+// Side Effects: Tidak ada; hanya rendering UI konsisten termasuk alignment terpusat untuk metric ringkas.
 
 import 'package:flutter/material.dart';
 
@@ -228,7 +228,8 @@ class AppMetricTile extends StatelessWidget {
         border: Border.all(color: AppTheme.border),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Container(
             width: 36,
@@ -242,12 +243,17 @@ class AppMetricTile extends StatelessWidget {
           const SizedBox(height: 12),
           Text(
             value,
+            textAlign: TextAlign.center,
             style: Theme.of(
               context,
             ).textTheme.titleLarge?.copyWith(height: 1.1),
           ),
           const SizedBox(height: 4),
-          Text(label, style: Theme.of(context).textTheme.bodySmall),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         ],
       ),
     );

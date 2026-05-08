@@ -1,8 +1,8 @@
-// Tujuan: Repository provider dengan cache TTL untuk listing/detail/profil/certificate/availability/review/specialization dan aksi admin.
+// Tujuan: Repository provider dengan cache TTL untuk listing/detail/profil/certificate/availability/review/specialization dan aksi admin termasuk update lokasi provider.
 // Caller: provider screens, provider dashboard, admin dashboard, register provider flow.
 // Dependensi: ProviderService, CacheService, model provider/location/service/certificate/review.
 // Main Functions: getProviders, getProviderDetail, getCurrentProviderProfile, getCertificates, create/update/delete availability, getProviderReviews, getSpecializations, verifyProvider.
-// Side Effects: Cache read/write/delete dan HTTP write provider actions via service.
+// Side Effects: Cache read/write/delete dan HTTP write provider actions via service, termasuk invalidasi cache setelah perubahan province/regency.
 
 import 'dart:convert';
 import 'dart:io';
@@ -129,7 +129,9 @@ class ProviderRepository {
           'verification_status': profile.verificationStatus,
           'email': profile.email,
           'phone_number': profile.phoneNumber,
+          'province_id': profile.provinceId,
           'province_name': profile.provinceName,
+          'regency_id': profile.regencyId,
           'regency_name': profile.regencyName,
           'specializations': profile.specializations
               .map((s) => {'id': s.id, 'name': s.name, 'code': s.code})
@@ -156,12 +158,20 @@ class ProviderRepository {
     double? pricePerHour,
     String? baseLocationCity,
     int? yearsExperience,
+    String? provinceId,
+    String? provinceName,
+    String? regencyId,
+    String? regencyName,
   }) async {
     final updated = await _service.updateProviderProfile(
       bio: bio,
       pricePerHour: pricePerHour,
       baseLocationCity: baseLocationCity,
       yearsExperience: yearsExperience,
+      provinceId: provinceId,
+      provinceName: provinceName,
+      regencyId: regencyId,
+      regencyName: regencyName,
     );
     // Invalidate cache after update
     await _cacheService.delete('provider:current_profile');

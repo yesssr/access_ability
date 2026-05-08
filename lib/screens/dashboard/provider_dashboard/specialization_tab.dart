@@ -1,8 +1,8 @@
-// Tujuan: Mengelola spesialisasi provider dengan tampilan yang lebih modern, rapi, dan fokus pada layanan aktif.
-// Caller: ProviderDashboardScreen pada tab Spesialisasi.
+// Tujuan: Mengelola spesialisasi provider dengan tampilan yang lebih modern, rapi, dan fokus pada layanan aktif di dalam shell tab profil provider.
+// Caller: ProviderDashboardScreen pada tab Spesialisasi dan ProviderProfileScreen pada tab Spesialisasi.
 // Dependensi: providerDashboardProvider, providerRepositoryProvider, ServiceType, EmptyState, AppSectionCard.
 // Main Functions: SpecializationTab.build, _loadServiceTypes, _addSpecialization, _removeSpecialization.
-// Side Effects: POST/DELETE /api/v1/providers/me/specializations.
+// Side Effects: POST/DELETE /api/v1/providers/me/specializations, dengan intro section opsional dan kontrol form responsif agar tidak overflow di layar sempit.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,7 +16,10 @@ import '../../../widgets/common_widgets.dart';
 import '../../../widgets/app_ui.dart';
 
 class SpecializationTab extends ConsumerStatefulWidget {
-  const SpecializationTab({super.key});
+  const SpecializationTab({super.key, this.sectionTitle, this.sectionSubtitle});
+
+  final String? sectionTitle;
+  final String? sectionSubtitle;
 
   @override
   ConsumerState<SpecializationTab> createState() => _SpecializationTabState();
@@ -108,8 +111,18 @@ class _SpecializationTabState extends ConsumerState<SpecializationTab> {
     final managementState = ref.watch(specializationManagementProvider);
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(4, 4, 4, 20),
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
       children: [
+        if (widget.sectionTitle != null) ...[
+          AppSectionCard(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+            child: AppSectionHeader(
+              title: widget.sectionTitle!,
+              subtitle: widget.sectionSubtitle ?? '',
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         AppSectionCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -120,24 +133,19 @@ class _SpecializationTabState extends ConsumerState<SpecializationTab> {
                     'Pilih spesialisasi yang benar-benar ingin Anda tampilkan di profil.',
               ),
               const SizedBox(height: 16),
-              Row(
+              _ResponsiveTwoUp(
                 children: [
-                  Expanded(
-                    child: _SpecializationSummaryTile(
-                      label: 'Spesialisasi aktif',
-                      value: '${specializationsAsync.valueOrNull?.length ?? 0}',
-                      icon: Icons.medical_services_outlined,
-                      tone: AppTheme.brand,
-                    ),
+                  _SpecializationSummaryTile(
+                    label: 'Spesialisasi aktif',
+                    value: '${specializationsAsync.valueOrNull?.length ?? 0}',
+                    icon: Icons.medical_services_outlined,
+                    tone: AppTheme.brand,
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _SpecializationSummaryTile(
-                      label: 'Pilihan layanan',
-                      value: '${_serviceTypes.length}',
-                      icon: Icons.category_outlined,
-                      tone: AppTheme.info,
-                    ),
+                  _SpecializationSummaryTile(
+                    label: 'Pilihan layanan',
+                    value: '${_serviceTypes.length}',
+                    icon: Icons.category_outlined,
+                    tone: AppTheme.info,
                   ),
                 ],
               ),
@@ -185,36 +193,31 @@ class _SpecializationTabState extends ConsumerState<SpecializationTab> {
                   decoration: const InputDecoration(labelText: 'Tipe layanan'),
                 ),
                 const SizedBox(height: 12),
-                Row(
+                _ResponsiveTwoUp(
+                  spacing: 8,
+                  childHeight: 44,
                   children: [
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: managementState.isLoading
-                            ? null
-                            : _addSpecialization,
-                        icon: managementState.isLoading
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Icon(Icons.add_task_outlined),
-                        label: Text(
-                          managementState.isLoading
-                              ? 'Menambahkan...'
-                              : 'Tambahkan',
-                        ),
+                    FilledButton.icon(
+                      onPressed: managementState.isLoading
+                          ? null
+                          : _addSpecialization,
+                      icon: managementState.isLoading
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.add_task_outlined),
+                      label: Text(
+                        managementState.isLoading
+                            ? 'Menambahkan...'
+                            : 'Tambahkan',
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () => setState(() => _showAddForm = false),
-                        icon: const Icon(Icons.close_rounded),
-                        label: const Text('Batal'),
-                      ),
+                    OutlinedButton.icon(
+                      onPressed: () => setState(() => _showAddForm = false),
+                      icon: const Icon(Icons.close_rounded),
+                      label: const Text('Batal'),
                     ),
                   ],
                 ),
@@ -333,6 +336,62 @@ class SpecializationCard extends StatelessWidget {
   }
 }
 
+class _ResponsiveTwoUp extends StatelessWidget {
+  const _ResponsiveTwoUp({
+    required this.children,
+    this.spacing = 12,
+    this.childHeight,
+  });
+
+  final List<Widget> children;
+  final double spacing;
+  final double? childHeight;
+
+  Widget buildSingle(BuildContext context) {
+    final availableWidth = MediaQuery.sizeOf(context).width - 40;
+    final tileWidth = _tileWidth(availableWidth);
+    return SizedBox(
+      width: tileWidth ?? availableWidth,
+      height: childHeight,
+      child: children.first,
+    );
+  }
+
+  double? _tileWidth(double availableWidth) {
+    final candidate = (availableWidth - spacing) / 2;
+    if (candidate >= 116) {
+      return candidate;
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final availableWidth = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : MediaQuery.sizeOf(context).width - 40;
+        final tileWidth = _tileWidth(availableWidth);
+        final fullWidth = tileWidth == null;
+
+        return Wrap(
+          spacing: spacing,
+          runSpacing: spacing,
+          children: [
+            for (final child in children)
+              SizedBox(
+                width: fullWidth ? availableWidth : tileWidth,
+                height: childHeight,
+                child: child,
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
 class _SpecializationSummaryTile extends StatelessWidget {
   const _SpecializationSummaryTile({
     required this.label,
@@ -349,24 +408,32 @@ class _SpecializationSummaryTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: tone.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(18),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(icon, size: 18, color: tone),
           const SizedBox(height: 10),
           Text(
             value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
             style: Theme.of(
               context,
             ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w900),
           ),
           const SizedBox(height: 4),
-          Text(label, style: Theme.of(context).textTheme.bodySmall),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         ],
       ),
     );

@@ -395,6 +395,8 @@ class _ProfileStatCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppSectionCard(
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Container(
             width: 62,
@@ -408,6 +410,7 @@ class _ProfileStatCard extends StatelessWidget {
           const SizedBox(height: 16),
           Text(
             value,
+            textAlign: TextAlign.center,
             style: Theme.of(
               context,
             ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w900),
@@ -415,6 +418,7 @@ class _ProfileStatCard extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             label,
+            textAlign: TextAlign.center,
             style: Theme.of(
               context,
             ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w800),

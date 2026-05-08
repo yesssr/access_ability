@@ -1,8 +1,8 @@
-// Tujuan: Adapter HTTP untuk listing/detail provider, lokasi, service type, profil provider, sertifikat, availability, ulasan, spesialisasi, dan verifikasi admin.
+// Tujuan: Adapter HTTP untuk listing/detail provider, lokasi, service type, profil provider, sertifikat, availability, ulasan, spesialisasi, dan verifikasi admin termasuk update lokasi provider.
 // Caller: ProviderRepository.
 // Dependensi: ApiClient, ProviderApiConfig, model ProviderProfile/ServiceType/Location/Certificate/Review.
 // Main Functions: fetchProviders, fetchProviderDetail, fetchCurrentProviderProfile, updateProviderProfile, fetchCertificates, create/update/delete availability, fetchProviderReviews, fetchSpecializations, verifyProvider.
-// Side Effects: HTTP request GET/POST/PUT/PATCH/DELETE ke backend provider-related endpoints, termasuk parsing beberapa variasi bentuk response lokasi.
+// Side Effects: HTTP request GET/POST/PUT/PATCH/DELETE ke backend provider-related endpoints, termasuk parsing beberapa variasi bentuk response lokasi dan pengiriman pasangan province/regency saat update profil.
 
 import 'dart:io';
 import 'package:dio/dio.dart';
@@ -102,10 +102,18 @@ class ProviderService {
     double? pricePerHour,
     String? baseLocationCity,
     int? yearsExperience,
+    String? provinceId,
+    String? provinceName,
+    String? regencyId,
+    String? regencyName,
   }) async {
     final payload = <String, dynamic>{};
     if (bio != null) payload['bio'] = bio;
     if (pricePerHour != null) payload['price_per_hour'] = pricePerHour;
+    if (provinceId != null) payload['province_id'] = provinceId;
+    if (provinceName != null) payload['province_name'] = provinceName;
+    if (regencyId != null) payload['regency_id'] = regencyId;
+    if (regencyName != null) payload['regency_name'] = regencyName;
     if (baseLocationCity != null) {
       payload['base_location_city'] = baseLocationCity;
     }

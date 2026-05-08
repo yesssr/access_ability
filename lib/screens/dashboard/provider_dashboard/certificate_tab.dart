@@ -1,8 +1,8 @@
-// Tujuan: Menampilkan daftar sertifikat provider dan upload dokumen dengan tampilan yang lebih modern, jelas, dan profesional.
-// Caller: ProviderDashboardScreen pada tab Sertifikat.
+// Tujuan: Menampilkan daftar sertifikat provider dan upload dokumen dengan tampilan yang lebih modern, jelas, dan profesional di dalam shell tab profil provider.
+// Caller: ProviderDashboardScreen pada tab Sertifikat dan ProviderProfileScreen pada tab Sertifikat.
 // Dependensi: ProviderCertificate, certificateUploadProvider, EmptyState, AppFormatters, AppTheme, AppSectionCard, AppMediaPicker.
 // Main Functions: CertificateTab.build, _pickFile, _uploadCertificate, CertificateCard.build.
-// Side Effects: Membuka kamera/galeri/file picker lalu POST/DELETE /api/v1/providers/me/certifications.
+// Side Effects: Membuka kamera/galeri/file picker lalu POST/DELETE /api/v1/providers/me/certifications, dengan intro section opsional dan aksi responsif agar tidak overflow di layar sempit.
 
 import 'dart:io';
 
@@ -18,7 +18,10 @@ import '../../../widgets/common_widgets.dart';
 import '../../../widgets/app_ui.dart';
 
 class CertificateTab extends ConsumerStatefulWidget {
-  const CertificateTab({super.key});
+  const CertificateTab({super.key, this.sectionTitle, this.sectionSubtitle});
+
+  final String? sectionTitle;
+  final String? sectionSubtitle;
 
   @override
   ConsumerState<CertificateTab> createState() => _CertificateTabState();
@@ -153,8 +156,18 @@ class _CertificateTabState extends ConsumerState<CertificateTab> {
     final uploadState = ref.watch(certificateUploadProvider);
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(4, 4, 4, 20),
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
       children: [
+        if (widget.sectionTitle != null) ...[
+          AppSectionCard(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+            child: AppSectionHeader(
+              title: widget.sectionTitle!,
+              subtitle: widget.sectionSubtitle ?? '',
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         AppSectionCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -165,24 +178,19 @@ class _CertificateTabState extends ConsumerState<CertificateTab> {
                     'Simpan sertifikat untuk memperkuat kredibilitas profil Anda.',
               ),
               const SizedBox(height: 16),
-              Row(
+              _ResponsiveTwoUp(
                 children: [
-                  Expanded(
-                    child: _CertificateHighlightTile(
-                      label: 'Total dokumen',
-                      value: '${certificatesAsync.valueOrNull?.length ?? 0}',
-                      icon: Icons.folder_outlined,
-                      tone: AppTheme.brand,
-                    ),
+                  _CertificateHighlightTile(
+                    label: 'Total dokumen',
+                    value: '${certificatesAsync.valueOrNull?.length ?? 0}',
+                    icon: Icons.folder_outlined,
+                    tone: AppTheme.brand,
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _CertificateHighlightTile(
-                      label: 'Form upload',
-                      value: _showUploadForm ? 'Terbuka' : 'Tertutup',
-                      icon: Icons.upload_file_outlined,
-                      tone: AppTheme.info,
-                    ),
+                  _CertificateHighlightTile(
+                    label: 'Form upload',
+                    value: _showUploadForm ? 'Terbuka' : 'Tertutup',
+                    icon: Icons.upload_file_outlined,
+                    tone: AppTheme.info,
                   ),
                 ],
               ),
@@ -301,30 +309,27 @@ class _CertificateTabState extends ConsumerState<CertificateTab> {
                     borderRadius: BorderRadius.circular(999),
                   ),
                 const SizedBox(height: 14),
-                Row(
+                _ResponsiveTwoUp(
+                  spacing: 8,
+                  childHeight: 44,
                   children: [
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: uploadState.isLoading
-                            ? null
-                            : _uploadCertificate,
-                        icon: const Icon(Icons.cloud_upload_outlined),
-                        label: Text(
-                          uploadState.isLoading
-                              ? 'Mengunggah...'
-                              : 'Unggah dokumen',
-                        ),
+                    FilledButton.icon(
+                      onPressed: uploadState.isLoading
+                          ? null
+                          : _uploadCertificate,
+                      icon: const Icon(Icons.cloud_upload_outlined),
+                      label: Text(
+                        uploadState.isLoading
+                            ? 'Mengunggah...'
+                            : 'Unggah dokumen',
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: uploadState.isLoading
-                            ? null
-                            : () => setState(() => _showUploadForm = false),
-                        icon: const Icon(Icons.close_rounded),
-                        label: const Text('Batal'),
-                      ),
+                    OutlinedButton.icon(
+                      onPressed: uploadState.isLoading
+                          ? null
+                          : () => setState(() => _showUploadForm = false),
+                      icon: const Icon(Icons.close_rounded),
+                      label: const Text('Batal'),
                     ),
                   ],
                 ),
@@ -506,24 +511,32 @@ class _CertificateHighlightTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: tone.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(18),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(icon, size: 18, color: tone),
           const SizedBox(height: 10),
           Text(
             value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
             style: Theme.of(
               context,
             ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w900),
           ),
           const SizedBox(height: 4),
-          Text(label, style: Theme.of(context).textTheme.bodySmall),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         ],
       ),
     );
@@ -550,6 +563,62 @@ class _UploadHintChip extends StatelessWidget {
           context,
         ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700),
       ),
+    );
+  }
+}
+
+class _ResponsiveTwoUp extends StatelessWidget {
+  const _ResponsiveTwoUp({
+    required this.children,
+    this.spacing = 12,
+    this.childHeight,
+  });
+
+  final List<Widget> children;
+  final double spacing;
+  final double? childHeight;
+
+  Widget buildSingle(BuildContext context) {
+    final availableWidth = MediaQuery.sizeOf(context).width - 40;
+    final tileWidth = _tileWidth(availableWidth);
+    return SizedBox(
+      width: tileWidth ?? availableWidth,
+      height: childHeight,
+      child: children.first,
+    );
+  }
+
+  double? _tileWidth(double availableWidth) {
+    final candidate = (availableWidth - spacing) / 2;
+    if (candidate >= 116) {
+      return candidate;
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final availableWidth = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : MediaQuery.sizeOf(context).width - 40;
+        final tileWidth = _tileWidth(availableWidth);
+        final fullWidth = tileWidth == null;
+
+        return Wrap(
+          spacing: spacing,
+          runSpacing: spacing,
+          children: [
+            for (final child in children)
+              SizedBox(
+                width: fullWidth ? availableWidth : tileWidth,
+                height: childHeight,
+                child: child,
+              ),
+          ],
+        );
+      },
     );
   }
 }

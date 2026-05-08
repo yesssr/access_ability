@@ -1,4 +1,4 @@
-// Tujuan: Mapping objek provider profile, sertifikasi, jadwal tersedia, dan relasi layanan dari response backend.
+// Tujuan: Mapping objek provider profile, sertifikasi, jadwal tersedia, dan relasi layanan dari response backend termasuk identitas lokasi untuk form edit provider.
 // Caller: ProviderService, ProviderRepository, provider/search/detail/dashboard screens.
 // Dependensi: ServiceType, ProviderCertificate model, dan payload provider backend.
 // Main Functions: ProviderProfile.fromJson, ProviderAvailability.fromJson.
@@ -22,7 +22,9 @@ class ProviderProfile {
     this.verificationStatus = 'pending',
     this.email,
     this.phoneNumber,
+    this.provinceId,
     this.provinceName,
+    this.regencyId,
     this.regencyName,
     this.specializations = const [],
     this.certifications = const [],
@@ -42,7 +44,9 @@ class ProviderProfile {
   final String verificationStatus;
   final String? email;
   final String? phoneNumber;
+  final String? provinceId;
   final String? provinceName;
+  final String? regencyId;
   final String? regencyName;
   final List<ServiceType> specializations;
   final List<ProviderCertificate> certifications;
@@ -132,7 +136,9 @@ class ProviderProfile {
       email: (json['email'] ?? json['user']?['email'])?.toString(),
       phoneNumber: (json['phone_number'] ?? json['user']?['phone_number'])
           ?.toString(),
+      provinceId: json['province_id']?.toString(),
       provinceName: json['province_name']?.toString(),
+      regencyId: json['regency_id']?.toString(),
       regencyName: json['regency_name']?.toString(),
       specializations: specs,
       certifications: certifications,

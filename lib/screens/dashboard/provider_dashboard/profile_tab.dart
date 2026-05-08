@@ -1,13 +1,15 @@
-// Tujuan: Menampilkan dan mengedit profil provider beserta jadwal ketersediaan dengan tampilan yang lebih modern, jelas, dan mudah dipindai.
-// Caller: ProviderDashboardScreen pada tab Profil.
-// Dependensi: provider_dashboard_provider, model ProviderProfile/ProviderAvailability, AppFormatters, EmptyState, AppTheme, AppSectionCard.
-// Main Functions: ProfileTab.build, _saveProfile, _addAvailability, _toggleAvailability, _deleteAvailability.
-// Side Effects: PUT /api/v1/providers/me/profile dan POST/PUT/DELETE /api/v1/providers/me/availabilities.
+// Tujuan: Menampilkan dan mengedit profil provider beserta jadwal ketersediaan dengan tampilan yang lebih modern, jelas, dan mudah dipindai di dalam shell tab profil provider termasuk edit provinsi dan kabupaten/kota.
+// Caller: ProviderDashboardScreen pada tab Profil dan ProviderProfileScreen pada tab Profil & Jadwal.
+// Dependensi: provider_dashboard_provider, providerRepositoryProvider, model ProviderProfile/ProviderAvailability/LocationItem, AppFormatters, EmptyState, AppTheme, AppSectionCard.
+// Main Functions: ProfileTab.build, _saveProfile, _bootstrapLocationOptions, _handleProvinceChanged, _addAvailability, _toggleAvailability, _deleteAvailability.
+// Side Effects: GET lokasi provinsi/kabupaten dan PUT /api/v1/providers/me/profile serta POST/PUT/DELETE /api/v1/providers/me/availabilities, dengan intro section opsional dan layout responsif agar tidak overflow di layar mobile sempit.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../models/location.dart';
 import '../../../models/provider.dart';
+import '../../../providers/app_providers.dart';
 import '../../../providers/provider_dashboard_provider.dart';
 import '../../../theme/app_theme.dart';
 import '../../../utils/formatters.dart';
@@ -15,7 +17,10 @@ import '../../../widgets/app_ui.dart';
 import '../../../widgets/common_widgets.dart';
 
 class ProfileTab extends ConsumerStatefulWidget {
-  const ProfileTab({super.key});
+  const ProfileTab({super.key, this.sectionTitle, this.sectionSubtitle});
+
+  final String? sectionTitle;
+  final String? sectionSubtitle;
 
   @override
   ConsumerState<ProfileTab> createState() => _ProfileTabState();
@@ -26,6 +31,14 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
   late final TextEditingController _priceController;
   late final TextEditingController _yearsController;
   late final TextEditingController _cityController;
+  List<LocationItem> _provinces = const [];
+  List<LocationItem> _regencies = const [];
+  String? _selectedProvinceId;
+  String? _selectedProvinceName;
+  String? _selectedRegencyId;
+  String? _selectedRegencyName;
+  bool _didBootstrapLocations = false;
+  bool _isLoadingRegencies = false;
 
   int _selectedDayOfWeek = 1;
   String _startTime = '09:00';
@@ -55,6 +68,109 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
     _priceController.text = profile.pricePerHour.toStringAsFixed(0);
     _yearsController.text = profile.yearsExperience?.toString() ?? '';
     _cityController.text = profile.baseLocationCity;
+  }
+
+  Future<void> _bootstrapLocationOptions(ProviderProfile profile) async {
+    final repo = ref.read(providerRepositoryProvider);
+    final provinces = await repo.getProvinces();
+    if (!mounted) {
+      return;
+    }
+
+    final matchedProvince = provinces
+        .where(
+          (item) =>
+              item.id == profile.provinceId ||
+              item.name.toLowerCase() ==
+                  (profile.provinceName ?? '').toLowerCase(),
+        )
+        .cast<LocationItem?>()
+        .firstWhere((_) => true, orElse: () => null);
+
+    List<LocationItem> regencies = const [];
+    String? selectedProvinceId = matchedProvince?.id ?? profile.provinceId;
+    String? selectedProvinceName =
+        matchedProvince?.name ?? profile.provinceName;
+    String? selectedRegencyId = profile.regencyId;
+    String? selectedRegencyName = profile.regencyName;
+
+    if (selectedProvinceId != null && selectedProvinceId.isNotEmpty) {
+      regencies = await repo.getRegencies(selectedProvinceId);
+      if (!mounted) {
+        return;
+      }
+      final matchedRegency = regencies
+          .where(
+            (item) =>
+                item.id == profile.regencyId ||
+                item.name.toLowerCase() ==
+                    (profile.regencyName ?? '').toLowerCase(),
+          )
+          .cast<LocationItem?>()
+          .firstWhere((_) => true, orElse: () => null);
+      selectedRegencyId = matchedRegency?.id ?? profile.regencyId;
+      selectedRegencyName = matchedRegency?.name ?? profile.regencyName;
+    }
+
+    setState(() {
+      _provinces = provinces;
+      _regencies = regencies;
+      _selectedProvinceId = selectedProvinceId;
+      _selectedProvinceName = selectedProvinceName;
+      _selectedRegencyId = selectedRegencyId;
+      _selectedRegencyName = selectedRegencyName;
+      _didBootstrapLocations = true;
+      _isLoadingRegencies = false;
+    });
+  }
+
+  Future<void> _handleProvinceChanged(String? provinceId) async {
+    if (provinceId == null || provinceId.isEmpty) {
+      setState(() {
+        _selectedProvinceId = null;
+        _selectedProvinceName = null;
+        _selectedRegencyId = null;
+        _selectedRegencyName = null;
+        _regencies = const [];
+        _isLoadingRegencies = false;
+      });
+      return;
+    }
+
+    final matchedProvince = _provinces
+        .where((item) => item.id == provinceId)
+        .cast<LocationItem?>()
+        .firstWhere((_) => true, orElse: () => null);
+
+    setState(() {
+      _selectedProvinceId = provinceId;
+      _selectedProvinceName = matchedProvince?.name;
+      _selectedRegencyId = null;
+      _selectedRegencyName = null;
+      _regencies = const [];
+      _isLoadingRegencies = true;
+    });
+
+    try {
+      final regencies = await ref
+          .read(providerRepositoryProvider)
+          .getRegencies(provinceId);
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _regencies = regencies;
+        _isLoadingRegencies = false;
+      });
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _regencies = const [];
+        _isLoadingRegencies = false;
+      });
+    }
   }
 
   String _dayLabel(int dayOfWeek) {
@@ -97,6 +213,18 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
       return;
     }
 
+    if (_selectedProvinceId == null ||
+        _selectedProvinceName == null ||
+        _selectedRegencyId == null ||
+        _selectedRegencyName == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Pilih provinsi dan kabupaten/kota terlebih dahulu'),
+        ),
+      );
+      return;
+    }
+
     final success = await ref
         .read(profileEditProvider.notifier)
         .updateProfile(
@@ -104,6 +232,10 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
           pricePerHour: price,
           baseLocationCity: _cityController.text.trim(),
           yearsExperience: years,
+          provinceId: _selectedProvinceId,
+          provinceName: _selectedProvinceName,
+          regencyId: _selectedRegencyId,
+          regencyName: _selectedRegencyName,
         );
 
     if (!mounted) {
@@ -198,10 +330,24 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
         if (!_isEditMode && _bioController.text.isEmpty) {
           _loadProfileData(profile);
         }
+        if (!_didBootstrapLocations) {
+          _didBootstrapLocations = true;
+          Future.microtask(() => _bootstrapLocationOptions(profile));
+        }
 
         return ListView(
-          padding: const EdgeInsets.fromLTRB(4, 4, 4, 20),
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
           children: [
+            if (widget.sectionTitle != null) ...[
+              AppSectionCard(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+                child: AppSectionHeader(
+                  title: widget.sectionTitle!,
+                  subtitle: widget.sectionSubtitle ?? '',
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
             AppSectionCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -272,9 +418,11 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                     ],
                   ),
                   const SizedBox(height: 16),
-                  Row(
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
                     children: [
-                      Expanded(
+                      _ResponsiveHalfWidth(
                         child: _HighlightMetricTile(
                           label: 'Harga per jam',
                           value: AppFormatters.toIdr(profile.pricePerHour),
@@ -282,8 +430,7 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                           tone: AppTheme.brand,
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
+                      _ResponsiveHalfWidth(
                         child: _HighlightMetricTile(
                           label: 'Pengalaman',
                           value: profile.yearsExperience != null
@@ -355,43 +502,96 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
+                  Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Expanded(
-                        child: AppSectionHeader(
-                          title: 'Informasi layanan',
-                          subtitle:
-                              'Atur hal yang paling memengaruhi keputusan calon pengguna: kota layanan, harga, pengalaman, dan deskripsi profil.',
-                        ),
+                      const AppSectionHeader(
+                        title: 'Informasi layanan',
+                        subtitle:
+                            'Atur hal yang paling memengaruhi keputusan calon pengguna: kota layanan, harga, pengalaman, dan deskripsi profil.',
                       ),
-                      const SizedBox(width: 12),
-                      if (!_isEditMode)
-                        FilledButton.tonalIcon(
-                          onPressed: () => setState(() => _isEditMode = true),
-                          icon: const Icon(Icons.edit_outlined),
-                          label: const Text('Edit'),
-                        )
-                      else
-                        OutlinedButton.icon(
-                          onPressed: () {
-                            _loadProfileData(profile);
-                            setState(() => _isEditMode = false);
-                          },
-                          icon: const Icon(Icons.close_rounded),
-                          label: const Text('Batal'),
-                        ),
+                      const SizedBox(height: 12),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: !_isEditMode
+                            ? FilledButton.tonalIcon(
+                                onPressed: () =>
+                                    setState(() => _isEditMode = true),
+                                icon: const Icon(Icons.edit_outlined),
+                                label: const Text('Edit'),
+                              )
+                            : OutlinedButton.icon(
+                                onPressed: () {
+                                  _loadProfileData(profile);
+                                  setState(() => _isEditMode = false);
+                                },
+                                icon: const Icon(Icons.close_rounded),
+                                label: const Text('Batal'),
+                              ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 16),
                   if (_isEditMode)
                     Column(
                       children: [
+                        DropdownButtonFormField<String>(
+                          initialValue: _selectedProvinceId,
+                          items: _provinces
+                              .map(
+                                (item) => DropdownMenuItem<String>(
+                                  value: item.id,
+                                  child: Text(item.name),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: editState.isLoading
+                              ? null
+                              : (value) => _handleProvinceChanged(value),
+                          decoration: const InputDecoration(
+                            labelText: 'Provinsi',
+                            hintText: 'Pilih provinsi',
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        DropdownButtonFormField<String>(
+                          initialValue: _selectedRegencyId,
+                          items: _regencies
+                              .map(
+                                (item) => DropdownMenuItem<String>(
+                                  value: item.id,
+                                  child: Text(item.name),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: editState.isLoading || _isLoadingRegencies
+                              ? null
+                              : (value) {
+                                  final matchedRegency = _regencies
+                                      .where((item) => item.id == value)
+                                      .cast<LocationItem?>()
+                                      .firstWhere(
+                                        (_) => true,
+                                        orElse: () => null,
+                                      );
+                                  setState(() {
+                                    _selectedRegencyId = value;
+                                    _selectedRegencyName = matchedRegency?.name;
+                                  });
+                                },
+                          decoration: InputDecoration(
+                            labelText: 'Kabupaten/Kota',
+                            hintText: _isLoadingRegencies
+                                ? 'Memuat kabupaten/kota...'
+                                : 'Pilih kabupaten/kota',
+                          ),
+                        ),
+                        const SizedBox(height: 12),
                         TextField(
                           controller: _cityController,
                           decoration: const InputDecoration(
-                            labelText: 'Kota lokasi utama',
-                            hintText: 'Contoh: Jakarta Selatan',
+                            labelText: 'Detail alamat',
+                            hintText: 'Contoh: Jl. Mawar No. 8',
                           ),
                         ),
                         const SizedBox(height: 12),
@@ -450,9 +650,11 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                       ],
                     )
                   else ...[
-                    Row(
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 12,
                       children: [
-                        Expanded(
+                        _ResponsiveHalfWidth(
                           child: _HighlightMetricTile(
                             label: 'Kota layanan',
                             value: profile.baseLocationCity,
@@ -460,8 +662,7 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                             tone: AppTheme.brandDeep,
                           ),
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
+                        _ResponsiveHalfWidth(
                           child: _HighlightMetricTile(
                             label: 'Harga per jam',
                             value: AppFormatters.toIdr(profile.pricePerHour),
@@ -469,12 +670,7 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                             tone: AppTheme.brand,
                           ),
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
+                        _ResponsiveHalfWidth(
                           child: _HighlightMetricTile(
                             label: 'Pengalaman',
                             value: '${profile.yearsExperience ?? '-'} tahun',
@@ -482,8 +678,7 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                             tone: AppTheme.info,
                           ),
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
+                        _ResponsiveHalfWidth(
                           child: _HighlightMetricTile(
                             label: 'Status profil',
                             value: profile.isVerified
@@ -584,32 +779,29 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                           decoration: const InputDecoration(labelText: 'Hari'),
                         ),
                         const SizedBox(height: 12),
-                        Row(
+                        _ResponsiveTwoUp(
+                          spacing: 8,
+                          childHeight: 44,
                           children: [
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                onPressed: () async {
-                                  final picked = await _pickTime(_startTime);
-                                  if (picked != null) {
-                                    setState(() => _startTime = picked);
-                                  }
-                                },
-                                icon: const Icon(Icons.schedule_outlined),
-                                label: Text('Mulai $_startTime'),
-                              ),
+                            OutlinedButton.icon(
+                              onPressed: () async {
+                                final picked = await _pickTime(_startTime);
+                                if (picked != null) {
+                                  setState(() => _startTime = picked);
+                                }
+                              },
+                              icon: const Icon(Icons.schedule_outlined),
+                              label: Text('Mulai $_startTime'),
                             ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                onPressed: () async {
-                                  final picked = await _pickTime(_endTime);
-                                  if (picked != null) {
-                                    setState(() => _endTime = picked);
-                                  }
-                                },
-                                icon: const Icon(Icons.schedule_rounded),
-                                label: Text('Selesai $_endTime'),
-                              ),
+                            OutlinedButton.icon(
+                              onPressed: () async {
+                                final picked = await _pickTime(_endTime);
+                                if (picked != null) {
+                                  setState(() => _endTime = picked);
+                                }
+                              },
+                              icon: const Icon(Icons.schedule_rounded),
+                              label: Text('Selesai $_endTime'),
                             ),
                           ],
                         ),
@@ -733,6 +925,80 @@ class _SoftBadge extends StatelessWidget {
   }
 }
 
+class _ResponsiveHalfWidth extends StatelessWidget {
+  const _ResponsiveHalfWidth({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return _ResponsiveTwoUp(children: [child]).buildSingle(context);
+  }
+}
+
+class _ResponsiveTwoUp extends StatelessWidget {
+  const _ResponsiveTwoUp({
+    required this.children,
+    this.spacing = 12,
+    this.childHeight,
+  });
+
+  final List<Widget> children;
+  final double spacing;
+  final double? childHeight;
+
+  Widget buildSingle(BuildContext context) {
+    final widget = children.first;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final availableWidth = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : MediaQuery.sizeOf(context).width - 40;
+        final tileWidth = _tileWidth(availableWidth);
+        return SizedBox(
+          width: tileWidth ?? availableWidth,
+          height: childHeight,
+          child: widget,
+        );
+      },
+    );
+  }
+
+  double? _tileWidth(double availableWidth) {
+    final candidate = (availableWidth - spacing) / 2;
+    if (candidate >= 132) {
+      return candidate;
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final availableWidth = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : MediaQuery.sizeOf(context).width - 40;
+        final tileWidth = _tileWidth(availableWidth);
+        final fullWidth = tileWidth == null;
+
+        return Wrap(
+          spacing: spacing,
+          runSpacing: spacing,
+          children: [
+            for (final child in children)
+              SizedBox(
+                width: fullWidth ? availableWidth : tileWidth,
+                height: childHeight,
+                child: child,
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
 class _HighlightMetricTile extends StatelessWidget {
   const _HighlightMetricTile({
     required this.label,
@@ -749,19 +1015,21 @@ class _HighlightMetricTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: tone.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: tone.withValues(alpha: 0.18)),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(icon, size: 18, color: tone),
           const SizedBox(height: 10),
           Text(
             label,
+            textAlign: TextAlign.center,
             style: Theme.of(
               context,
             ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700),
@@ -769,8 +1037,9 @@ class _HighlightMetricTile extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             value,
-            maxLines: 2,
+            maxLines: 1,
             overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
             style: Theme.of(
               context,
             ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
@@ -901,30 +1170,27 @@ class _AvailabilityCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          Row(
+          _ResponsiveTwoUp(
+            spacing: 10,
+            childHeight: 44,
             children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: onToggle,
-                  icon: Icon(
-                    isActive
-                        ? Icons.pause_circle_outline
-                        : Icons.play_circle_outline,
-                  ),
-                  label: Text(isActive ? 'Nonaktifkan' : 'Aktifkan'),
+              OutlinedButton.icon(
+                onPressed: onToggle,
+                icon: Icon(
+                  isActive
+                      ? Icons.pause_circle_outline
+                      : Icons.play_circle_outline,
                 ),
+                label: Text(isActive ? 'Nonaktifkan' : 'Aktifkan'),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: onDelete,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFFB91C1C),
-                    side: const BorderSide(color: Color(0xFFFCA5A5)),
-                  ),
-                  icon: const Icon(Icons.delete_outline_rounded),
-                  label: const Text('Hapus'),
+              OutlinedButton.icon(
+                onPressed: onDelete,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFFB91C1C),
+                  side: const BorderSide(color: Color(0xFFFCA5A5)),
                 ),
+                icon: const Icon(Icons.delete_outline_rounded),
+                label: const Text('Hapus'),
               ),
             ],
           ),

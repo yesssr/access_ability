@@ -1,8 +1,8 @@
-// Tujuan: Mengelola state dashboard provider untuk profil, sertifikat, availability, dan spesialisasi.
+// Tujuan: Mengelola state dashboard provider untuk profil, sertifikat, availability, dan spesialisasi termasuk update lokasi provider.
 // Caller: Provider dashboard tabs.
 // Dependensi: providerRepositoryProvider, model ProviderProfile/ProviderCertificate/ProviderAvailability.
 // Main Functions: currentProviderProfileProvider, profileEditProvider, certificateUploadProvider, availabilityManagementProvider, specializationManagementProvider.
-// Side Effects: Refresh provider profile/certificate/specialization setelah mutasi API.
+// Side Effects: Refresh provider profile/certificate/specialization setelah mutasi API, termasuk invalidasi saat province/regency diubah.
 
 import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -39,6 +39,10 @@ class ProfileEditState {
     this.pricePerHour,
     this.baseLocationCity,
     this.yearsExperience,
+    this.provinceId,
+    this.provinceName,
+    this.regencyId,
+    this.regencyName,
     this.isLoading = false,
     this.error,
   });
@@ -47,6 +51,10 @@ class ProfileEditState {
   final double? pricePerHour;
   final String? baseLocationCity;
   final int? yearsExperience;
+  final String? provinceId;
+  final String? provinceName;
+  final String? regencyId;
+  final String? regencyName;
   final bool isLoading;
   final String? error;
 
@@ -55,6 +63,10 @@ class ProfileEditState {
     double? pricePerHour,
     String? baseLocationCity,
     int? yearsExperience,
+    String? provinceId,
+    String? provinceName,
+    String? regencyId,
+    String? regencyName,
     bool? isLoading,
     String? error,
     bool clearError = false,
@@ -64,6 +76,10 @@ class ProfileEditState {
       pricePerHour: pricePerHour ?? this.pricePerHour,
       baseLocationCity: baseLocationCity ?? this.baseLocationCity,
       yearsExperience: yearsExperience ?? this.yearsExperience,
+      provinceId: provinceId ?? this.provinceId,
+      provinceName: provinceName ?? this.provinceName,
+      regencyId: regencyId ?? this.regencyId,
+      regencyName: regencyName ?? this.regencyName,
       isLoading: isLoading ?? this.isLoading,
       error: clearError ? null : (error ?? this.error),
     );
@@ -80,6 +96,10 @@ class ProfileEditNotifier extends StateNotifier<ProfileEditState> {
     double? pricePerHour,
     String? baseLocationCity,
     int? yearsExperience,
+    String? provinceId,
+    String? provinceName,
+    String? regencyId,
+    String? regencyName,
   }) async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
@@ -89,6 +109,10 @@ class ProfileEditNotifier extends StateNotifier<ProfileEditState> {
         pricePerHour: pricePerHour,
         baseLocationCity: baseLocationCity,
         yearsExperience: yearsExperience,
+        provinceId: provinceId,
+        provinceName: provinceName,
+        regencyId: regencyId,
+        regencyName: regencyName,
       );
       // Invalidate profile cache to trigger refresh
       var _ = ref.refresh(currentProviderProfileProvider);

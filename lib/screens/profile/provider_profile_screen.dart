@@ -1,8 +1,8 @@
-// Tujuan: Menyediakan screen profil provider yang lebih modern, jelas, dan ramah pengguna untuk mengelola identitas layanan, sertifikat, spesialisasi, dan aksi akun seperti logout.
+// Tujuan: Menyediakan screen profil provider yang lebih modern, jelas, dan ramah pengguna untuk mengelola identitas layanan, sertifikat, spesialisasi, dan aksi akun seperti logout dengan tab shell yang stabil di layar mobile sempit.
 // Caller: GoRouter /provider/profile dan bottom navigation provider.
 // Dependensi: authProvider, AppBottomNavigation, booking/provider dashboard providers, AppPage/AppSectionCard/AppStatusPill, profile/certificate/specialization tabs.
-// Main Functions: ProviderProfileScreen.build, _buildHeaderSlivers, _handleLogout.
-// Side Effects: Menampilkan ringkasan data provider, logout provider, dan meneruskan mutasi profil, sertifikat, serta spesialisasi melalui tab yang dipakai ulang dengan shell tab yang lebih stabil untuk layar mobile.
+// Main Functions: ProviderProfileScreen.build, _buildHeaderSlivers, _handleLogout, _ProfileTabs.build.
+// Side Effects: Menampilkan ringkasan data provider, logout provider, dan meneruskan mutasi profil, sertifikat, serta spesialisasi tanpa wrapper tab yang memicu overflow atau area kosong.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -58,23 +58,20 @@ class ProviderProfileScreen extends ConsumerWidget {
                 _buildHeaderSlivers(context, ref, summary),
             body: const TabBarView(
               children: [
-                _ProfileTabShell(
-                  title: 'Informasi inti dan jadwal',
-                  subtitle:
+                ProfileTab(
+                  sectionTitle: 'Informasi inti dan jadwal',
+                  sectionSubtitle:
                       'Perbarui harga, pengalaman, kota layanan, dan ketersediaan kerja Anda.',
-                  child: ProfileTab(),
                 ),
-                _ProfileTabShell(
-                  title: 'Dokumen profesional',
-                  subtitle:
+                CertificateTab(
+                  sectionTitle: 'Dokumen profesional',
+                  sectionSubtitle:
                       'Simpan sertifikat agar profil terasa lebih terpercaya bagi calon pengguna.',
-                  child: CertificateTab(),
                 ),
-                _ProfileTabShell(
-                  title: 'Layanan yang ditawarkan',
-                  subtitle:
+                SpecializationTab(
+                  sectionTitle: 'Layanan yang ditawarkan',
+                  sectionSubtitle:
                       'Atur spesialisasi yang benar-benar ingin Anda tonjolkan di profil publik.',
-                  child: SpecializationTab(),
                 ),
               ],
             ),
@@ -97,9 +94,10 @@ class ProviderProfileScreen extends ConsumerWidget {
             _ProfileHero(summary: summary),
             const SizedBox(height: 16),
             SizedBox(
-              height: 104,
+              height: 126,
               child: ListView(
                 scrollDirection: Axis.horizontal,
+                clipBehavior: Clip.none,
                 children: [
                   _ProfileStatCard(
                     label: 'Status',
@@ -140,7 +138,7 @@ class ProviderProfileScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 16),
             AppSectionCard(
-              padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -151,12 +149,13 @@ class ProviderProfileScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 14),
                   const _ProfileTabs(),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 16),
                   OutlinedButton.icon(
                     onPressed: () => _handleLogout(context, ref),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: const Color(0xFFB91C1C),
                       side: const BorderSide(color: Color(0xFFFCA5A5)),
+                      minimumSize: const Size.fromHeight(48),
                     ),
                     icon: const Icon(Icons.logout_rounded),
                     label: const Text('Keluar dari akun'),
@@ -391,10 +390,7 @@ class _ProfileHero extends StatelessWidget {
                           const SizedBox(height: 12),
                           _HeroInfoItem(label: 'Email', value: summary.email),
                           const SizedBox(height: 12),
-                          _HeroInfoItem(
-                            label: 'Telepon',
-                            value: summary.phone,
-                          ),
+                          _HeroInfoItem(label: 'Telepon', value: summary.phone),
                         ]
                       : [
                           Row(
@@ -493,14 +489,15 @@ class _ProfileStatCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: 138,
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(22),
         border: Border.all(color: AppTheme.border),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Container(
             width: 36,
@@ -514,15 +511,20 @@ class _ProfileStatCard extends StatelessWidget {
           const Spacer(),
           Text(
             value,
-            maxLines: 2,
+            maxLines: 1,
             overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.w900,
               color: tone == AppTheme.mutedInk ? AppTheme.ink : null,
             ),
           ),
           const SizedBox(height: 4),
-          Text(label, style: Theme.of(context).textTheme.bodySmall),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         ],
       ),
     );
@@ -535,70 +537,30 @@ class _ProfileTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
+      padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: AppTheme.surface,
         borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppTheme.border),
       ),
       child: const TabBar(
-        isScrollable: true,
+        indicatorSize: TabBarIndicatorSize.tab,
+        dividerColor: Colors.transparent,
         tabs: [
           Tab(
-            child: Row(
-              children: [
-                Icon(Icons.person_outline_rounded, size: 18),
-                SizedBox(width: 8),
-                Text('Profil & Jadwal'),
-              ],
-            ),
+            icon: Icon(Icons.person_outline_rounded, size: 18),
+            text: 'Profil & Jadwal',
           ),
           Tab(
-            child: Row(
-              children: [
-                Icon(Icons.workspace_premium_outlined, size: 18),
-                SizedBox(width: 8),
-                Text('Sertifikat'),
-              ],
-            ),
+            icon: Icon(Icons.workspace_premium_outlined, size: 18),
+            text: 'Sertifikat',
           ),
           Tab(
-            child: Row(
-              children: [
-                Icon(Icons.medical_services_outlined, size: 18),
-                SizedBox(width: 8),
-                Text('Spesialisasi'),
-              ],
-            ),
+            icon: Icon(Icons.medical_services_outlined, size: 18),
+            text: 'Spesialisasi',
           ),
         ],
       ),
-    );
-  }
-}
-
-class _ProfileTabShell extends StatelessWidget {
-  const _ProfileTabShell({
-    required this.title,
-    required this.subtitle,
-    required this.child,
-  });
-
-  final String title;
-  final String subtitle;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-          child: AppSectionCard(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
-            child: AppSectionHeader(title: title, subtitle: subtitle),
-          ),
-        ),
-        Expanded(child: child),
-      ],
     );
   }
 }

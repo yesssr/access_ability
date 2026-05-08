@@ -1,8 +1,8 @@
-// Tujuan: Menampilkan dashboard provider yang selaras dengan konten web, berfokus pada statistik, rating, pusat booking bertab, dan aksi operasional dengan hierarki visual yang lebih jelas.
+// Tujuan: Menampilkan dashboard provider yang selaras dengan konten web, berfokus pada statistik, rating, pusat booking bertab, dan aksi operasional dengan hierarki visual yang lebih jelas termasuk detail booking bottom sheet yang lebih lengkap.
 // Caller: GoRouter /dashboard/provider dengan query tab.
 // Dependensi: booking_provider, provider_dashboard_provider, BookingRepository, AppBottomNavigation.
-// Main Functions: ProviderDashboardScreen.build, _currentTab, _currentBookingPanel, _handleAccept, _handleReject, _handleComplete, _ProviderHome, _ProviderBookingHub.
-// Side Effects: Fetch booking provider dan profil provider, serta update status booking.
+// Main Functions: ProviderDashboardScreen.build, _currentTab, _currentBookingPanel, _handleAccept, _handleReject, _handleComplete, _loadBookingDetailData, _ProviderHome, _ProviderBookingHub.
+// Side Effects: Fetch booking provider, profil provider, detail/history booking provider, serta update status booking.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -152,6 +152,21 @@ class ProviderDashboardScreen extends ConsumerWidget {
     }
   }
 
+  Future<BookingCardDetailData> _loadBookingDetailData(
+    WidgetRef ref,
+    String bookingId,
+  ) async {
+    final repo = ref.read(bookingRepositoryProvider);
+    final results = await Future.wait([
+      repo.getBookingDetail(bookingId),
+      repo.getBookingHistory(bookingId),
+    ]);
+    return BookingCardDetailData(
+      booking: results[0] as Booking,
+      histories: results[1] as List<BookingStatusHistory>,
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final currentTab = _currentTab(context);
@@ -200,6 +215,8 @@ class ProviderDashboardScreen extends ConsumerWidget {
                   _handleReject(context, ref, bookingId, reason),
               onComplete: (bookingId) =>
                   _handleComplete(context, ref, bookingId),
+              onLoadDetail: (bookingId) =>
+                  _loadBookingDetailData(ref, bookingId),
             ),
             _ => _ProviderHome(
               bookings: bookings,
@@ -400,43 +417,43 @@ class _DashboardStatCard extends StatelessWidget {
         border: Border.all(color: AppTheme.border),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: tone.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Icon(icon, color: tone, size: 20),
-              ),
-              const Spacer(),
-              Flexible(
-                child: Text(
-                  label,
-                  textAlign: TextAlign.right,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700),
-                ),
-              ),
-            ],
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: tone.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(icon, color: tone, size: 20),
           ),
           const SizedBox(height: 16),
           Text(
             value,
+            textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.headlineSmall?.copyWith(
               fontSize: 30,
               fontWeight: FontWeight.w900,
             ),
           ),
           const SizedBox(height: 4),
-          Text(caption, style: Theme.of(context).textTheme.bodySmall),
+          Text(
+            caption,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700),
+          ),
         ],
       ),
     );
@@ -937,6 +954,7 @@ class _ProviderBookingHub extends StatelessWidget {
     required this.onAccept,
     required this.onReject,
     required this.onComplete,
+    required this.onLoadDetail,
   });
 
   final int initialPanel;
@@ -945,6 +963,7 @@ class _ProviderBookingHub extends StatelessWidget {
   final Future<void> Function(String bookingId) onAccept;
   final Future<void> Function(String bookingId, String reason) onReject;
   final Future<void> Function(String bookingId) onComplete;
+  final Future<BookingCardDetailData> Function(String bookingId) onLoadDetail;
 
   @override
   Widget build(BuildContext context) {
@@ -1072,6 +1091,7 @@ class _ProviderBookingHub extends StatelessWidget {
                             emptyMessage:
                                 'Booking baru atau layanan yang sedang berjalan akan tampil di sini.',
                             onReject: onReject,
+                            onLoadDetail: onLoadDetail,
                             actionBuilder: (booking) => Row(
                               children: [
                                 Expanded(
@@ -1099,6 +1119,7 @@ class _ProviderBookingHub extends StatelessWidget {
                             emptyTitle: 'Belum ada riwayat',
                             emptyMessage:
                                 'Riwayat layanan yang selesai, dibatalkan, atau ditolak akan terkumpul di sini.',
+                            onLoadDetail: onLoadDetail,
                           ),
                         ],
                       ),
@@ -1192,7 +1213,8 @@ class _BookingSnapshotCard extends StatelessWidget {
         border: Border.all(color: AppTheme.border),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Container(
             width: 38,
@@ -1208,6 +1230,7 @@ class _BookingSnapshotCard extends StatelessWidget {
             value,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
             style: Theme.of(
               context,
             ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900),
@@ -1217,12 +1240,17 @@ class _BookingSnapshotCard extends StatelessWidget {
             label,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
             style: Theme.of(
               context,
             ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 6),
-          Text(note, style: Theme.of(context).textTheme.bodySmall),
+          Text(
+            note,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         ],
       ),
     );
@@ -1339,6 +1367,7 @@ class _ProviderBookingPanelList extends StatelessWidget {
     required this.items,
     required this.emptyTitle,
     required this.emptyMessage,
+    required this.onLoadDetail,
     this.onReject,
     this.actionBuilder,
   });
@@ -1346,6 +1375,7 @@ class _ProviderBookingPanelList extends StatelessWidget {
   final List<Booking> items;
   final String emptyTitle;
   final String emptyMessage;
+  final Future<BookingCardDetailData> Function(String bookingId) onLoadDetail;
   final Future<void> Function(String bookingId, String reason)? onReject;
   final Widget Function(Booking booking)? actionBuilder;
 
@@ -1365,6 +1395,7 @@ class _ProviderBookingPanelList extends StatelessWidget {
             BookingCard(
               booking: item,
               audience: BookingCardAudience.provider,
+              onLoadDetail: () => onLoadDetail(item.id),
               onReject: onReject == null
                   ? null
                   : (reason) => onReject!(item.id, reason),

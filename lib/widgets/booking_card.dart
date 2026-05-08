@@ -1,8 +1,8 @@
-// Tujuan: Menampilkan kartu booking yang lebih rapi, proporsional, dengan mode tampilan user/provider dan akses detail cepat melalui klik atau bottom sheet.
+// Tujuan: Menampilkan kartu booking yang lebih rapi, proporsional, dengan mode tampilan user/provider dan akses detail cepat melalui klik atau bottom sheet serta timeline detail provider yang lebih lengkap.
 // Caller: BookingListScreen dan ProviderDashboardScreen.
 // Dependensi: Booking, AppFormatters, AppSectionCard, AppStatusPill, AppTheme.
-// Main Functions: BookingCard.build.
-// Side Effects: Menampilkan bottom sheet detail booking saat kartu diketuk tanpa handler navigasi eksternal, dan dapat memicu aksi reject provider.
+// Main Functions: BookingCard.build, _handleTap.
+// Side Effects: Menampilkan bottom sheet detail booking saat kartu diketuk tanpa handler navigasi eksternal, dapat memicu fetch detail/history booking, dan dapat memicu aksi reject provider dengan alignment tile ringkas yang konsisten.
 
 import 'package:flutter/material.dart';
 
@@ -13,18 +13,27 @@ import 'app_ui.dart';
 
 enum BookingCardAudience { user, provider }
 
+class BookingCardDetailData {
+  const BookingCardDetailData({required this.booking, required this.histories});
+
+  final Booking booking;
+  final List<BookingStatusHistory> histories;
+}
+
 class BookingCard extends StatelessWidget {
   const BookingCard({
     super.key,
     required this.booking,
     this.onTap,
     this.onReject,
+    this.onLoadDetail,
     this.audience = BookingCardAudience.user,
   });
 
   final Booking booking;
   final VoidCallback? onTap;
   final Future<void> Function(String reason)? onReject;
+  final Future<BookingCardDetailData> Function()? onLoadDetail;
   final BookingCardAudience audience;
 
   Color _statusColor(String status) {
@@ -56,6 +65,82 @@ class BookingCard extends StatelessWidget {
       default:
         return status;
     }
+  }
+
+  String _sheetStatusLabel(
+    String status, {
+    BookingStatusHistory? terminalHistory,
+  }) {
+    if (status == 'rejected') {
+      return 'Ditolak';
+    }
+    if (status == 'cancelled' &&
+        terminalHistory?.changedByUser?.role?.toLowerCase() == 'provider') {
+      return 'Ditolak';
+    }
+    return _statusLabel(status);
+  }
+
+  Color _sheetStatusColor(
+    String status, {
+    BookingStatusHistory? terminalHistory,
+  }) {
+    if (status == 'rejected' ||
+        (status == 'cancelled' &&
+            terminalHistory?.changedByUser?.role?.toLowerCase() ==
+                'provider')) {
+      return const Color(0xFFDC2626);
+    }
+    return _statusColor(status);
+  }
+
+  BookingStatusHistory? _latestTerminalHistory(
+    List<BookingStatusHistory> histories,
+  ) {
+    for (final item in histories.reversed) {
+      if (item.toStatus == 'cancelled' || item.toStatus == 'rejected') {
+        return item;
+      }
+    }
+    return null;
+  }
+
+  String _timelineTitle(BookingStatusHistory history) {
+    final actorRole = history.changedByUser?.role?.toLowerCase();
+    switch (history.toStatus) {
+      case 'pending':
+        if (history.fromStatus == null || history.fromStatus!.isEmpty) {
+          return 'Booking dibuat';
+        }
+        return 'Booking menunggu konfirmasi';
+      case 'accepted':
+        return 'Booking diterima';
+      case 'completed':
+        return 'Booking selesai';
+      case 'rejected':
+        return 'Booking ditolak';
+      case 'cancelled':
+        return actorRole == 'provider'
+            ? 'Booking ditolak'
+            : 'Booking dibatalkan';
+      default:
+        return _statusLabel(history.toStatus);
+    }
+  }
+
+  String? _historyActorLabel(BookingStatusHistory history) {
+    final actor = history.changedByUser;
+    if (actor == null) {
+      return null;
+    }
+    final role = actor.role?.toLowerCase();
+    final prefix = switch (role) {
+      'provider' => 'Diubah oleh provider',
+      'user' => 'Diubah oleh pemesan',
+      'admin' => 'Diubah oleh admin',
+      _ => 'Diubah oleh',
+    };
+    return '$prefix ${actor.displayName}';
   }
 
   String _counterpartName() {
@@ -91,8 +176,6 @@ class BookingCard extends StatelessWidget {
       return;
     }
 
-    final statusColor = _statusColor(booking.status);
-    final statusLabel = _statusLabel(booking.status);
     final counterpartName = _counterpartName();
     final counterpartLabel = _counterpartLabel();
     final rejectController = TextEditingController();
@@ -155,154 +238,228 @@ class BookingCard extends StatelessWidget {
                       controller: scrollController,
                       padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
                       children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    booking.bookingCode.isEmpty
-                                        ? 'Detail Booking'
-                                        : booking.bookingCode,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .headlineSmall
-                                        ?.copyWith(fontWeight: FontWeight.w900),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    booking.serviceTypeName ?? 'Layanan',
-                                    style: Theme.of(
-                                      context,
-                                    ).textTheme.bodyMedium,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            AppStatusPill(
-                              label: statusLabel,
-                              color: statusColor,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 18),
-                        Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [
-                                statusColor.withValues(alpha: 0.16),
-                                statusColor.withValues(alpha: 0.06),
-                              ],
-                            ),
-                            borderRadius: BorderRadius.circular(22),
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 52,
-                                height: 52,
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.88),
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                                child: Center(
-                                  child: Text(
-                                    _initials(counterpartName),
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium
-                                        ?.copyWith(
-                                          color: statusColor,
-                                          fontWeight: FontWeight.w900,
-                                        ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
+                        FutureBuilder<BookingCardDetailData>(
+                          future: onLoadDetail?.call(),
+                          builder: (context, snapshot) {
+                            final detailBooking =
+                                snapshot.data?.booking ?? booking;
+                            final histories =
+                                snapshot.data?.histories ??
+                                detailBooking.histories;
+                            final terminalHistory = _latestTerminalHistory(
+                              histories,
+                            );
+                            final resolvedStatusLabel = _sheetStatusLabel(
+                              detailBooking.status,
+                              terminalHistory: terminalHistory,
+                            );
+                            final resolvedStatusColor = _sheetStatusColor(
+                              detailBooking.status,
+                              terminalHistory: terminalHistory,
+                            );
+                            final cancellationTitle =
+                                terminalHistory?.toStatus == 'rejected' ||
+                                    (terminalHistory?.toStatus == 'cancelled' &&
+                                        terminalHistory?.changedByUser?.role
+                                                ?.toLowerCase() ==
+                                            'provider')
+                                ? 'Alasan penolakan'
+                                : 'Alasan pembatalan';
+                            final cancellationActorLabel =
+                                terminalHistory != null
+                                ? _historyActorLabel(terminalHistory)
+                                : null;
+
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(
-                                      counterpartLabel,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w700,
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            detailBooking.bookingCode.isEmpty
+                                                ? 'Detail Booking'
+                                                : detailBooking.bookingCode,
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .headlineSmall
+                                                ?.copyWith(
+                                                  fontWeight: FontWeight.w900,
+                                                ),
                                           ),
+                                          const SizedBox(height: 6),
+                                          Text(
+                                            detailBooking.serviceTypeName ??
+                                                'Layanan',
+                                            style: Theme.of(
+                                              context,
+                                            ).textTheme.bodyMedium,
+                                          ),
+                                        ],
+                                      ),
                                     ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      counterpartName,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleMedium
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w800,
-                                          ),
+                                    const SizedBox(width: 12),
+                                    AppStatusPill(
+                                      label: resolvedStatusLabel,
+                                      color: resolvedStatusColor,
                                     ),
                                   ],
                                 ),
-                              ),
-                            ],
-                          ),
+                                const SizedBox(height: 18),
+                                Container(
+                                  padding: const EdgeInsets.all(16),
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                      colors: [
+                                        resolvedStatusColor.withValues(
+                                          alpha: 0.16,
+                                        ),
+                                        resolvedStatusColor.withValues(
+                                          alpha: 0.06,
+                                        ),
+                                      ],
+                                    ),
+                                    borderRadius: BorderRadius.circular(22),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 52,
+                                        height: 52,
+                                        decoration: BoxDecoration(
+                                          color: Colors.white.withValues(
+                                            alpha: 0.88,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            16,
+                                          ),
+                                        ),
+                                        child: Center(
+                                          child: Text(
+                                            _initials(counterpartName),
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .titleMedium
+                                                ?.copyWith(
+                                                  color: resolvedStatusColor,
+                                                  fontWeight: FontWeight.w900,
+                                                ),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              counterpartLabel,
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .bodySmall
+                                                  ?.copyWith(
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              counterpartName,
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .titleMedium
+                                                  ?.copyWith(
+                                                    fontWeight: FontWeight.w800,
+                                                  ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 18),
+                                _BottomSheetDetailGrid(
+                                  children: [
+                                    _BottomSheetInfoTile(
+                                      icon: Icons.event_outlined,
+                                      label: 'Tanggal',
+                                      value: AppFormatters.toDisplayDateLong(
+                                        detailBooking.bookingDate,
+                                      ),
+                                    ),
+                                    _BottomSheetInfoTile(
+                                      icon: Icons.schedule_outlined,
+                                      label: 'Waktu',
+                                      value: AppFormatters.toTimeRange(
+                                        detailBooking.startTime,
+                                        detailBooking.endTime,
+                                      ),
+                                    ),
+                                    _BottomSheetInfoTile(
+                                      icon: Icons.payments_outlined,
+                                      label: 'Total',
+                                      value: AppFormatters.toIdr(
+                                        detailBooking.totalPrice,
+                                      ),
+                                    ),
+                                    _BottomSheetInfoTile(
+                                      icon: Icons.badge_outlined,
+                                      label: 'Status',
+                                      value: resolvedStatusLabel,
+                                      valueColor: resolvedStatusColor,
+                                    ),
+                                  ],
+                                ),
+                                if ((detailBooking.requestNotes ?? '')
+                                    .trim()
+                                    .isNotEmpty) ...[
+                                  const SizedBox(height: 18),
+                                  _BottomSheetNotePanel(
+                                    title: 'Catatan booking',
+                                    text: detailBooking.requestNotes!,
+                                    icon: Icons.notes_rounded,
+                                  ),
+                                ],
+                                if ((detailBooking.cancelReason ?? '')
+                                    .trim()
+                                    .isNotEmpty) ...[
+                                  const SizedBox(height: 12),
+                                  _BottomSheetNotePanel(
+                                    title: cancellationTitle,
+                                    text: detailBooking.cancelReason!,
+                                    subtitle: cancellationActorLabel,
+                                    icon: Icons.info_outline_rounded,
+                                    tone: const Color(0xFFFEF2F2),
+                                    borderColor: const Color(0xFFFECACA),
+                                  ),
+                                ],
+                                const SizedBox(height: 18),
+                                if (snapshot.connectionState ==
+                                    ConnectionState.waiting)
+                                  const CenterLoading()
+                                else if (histories.isNotEmpty)
+                                  _BottomSheetTimeline(
+                                    histories: histories,
+                                    titleBuilder: _timelineTitle,
+                                    actorBuilder: _historyActorLabel,
+                                    colorBuilder: (history) =>
+                                        _sheetStatusColor(
+                                          history.toStatus,
+                                          terminalHistory: history,
+                                        ),
+                                  ),
+                              ],
+                            );
+                          },
                         ),
-                        const SizedBox(height: 18),
-                        _BottomSheetDetailGrid(
-                          children: [
-                            _BottomSheetInfoTile(
-                              icon: Icons.event_outlined,
-                              label: 'Tanggal',
-                              value: AppFormatters.toDisplayDateLong(
-                                booking.bookingDate,
-                              ),
-                            ),
-                            _BottomSheetInfoTile(
-                              icon: Icons.schedule_outlined,
-                              label: 'Waktu',
-                              value: AppFormatters.toTimeRange(
-                                booking.startTime,
-                                booking.endTime,
-                              ),
-                            ),
-                            _BottomSheetInfoTile(
-                              icon: Icons.payments_outlined,
-                              label: 'Total',
-                              value: AppFormatters.toIdr(booking.totalPrice),
-                            ),
-                            _BottomSheetInfoTile(
-                              icon: Icons.badge_outlined,
-                              label: 'Status',
-                              value: statusLabel,
-                              valueColor: statusColor,
-                            ),
-                          ],
-                        ),
-                        if ((booking.requestNotes ?? '').trim().isNotEmpty) ...[
-                          const SizedBox(height: 18),
-                          _BottomSheetNotePanel(
-                            title: 'Catatan booking',
-                            text: booking.requestNotes!,
-                            icon: Icons.notes_rounded,
-                          ),
-                        ],
-                        if ((booking.cancelReason ?? '').trim().isNotEmpty) ...[
-                          const SizedBox(height: 12),
-                          _BottomSheetNotePanel(
-                            title: 'Alasan pembatalan',
-                            text: booking.cancelReason!,
-                            icon: Icons.info_outline_rounded,
-                            tone: const Color(0xFFFEF2F2),
-                            borderColor: const Color(0xFFFECACA),
-                          ),
-                        ],
                         if (canReject) ...[
                           const SizedBox(height: 18),
                           Container(
@@ -595,26 +752,25 @@ class _BookingInfoTile extends StatelessWidget {
         border: Border.all(color: AppTheme.border),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Row(
-            children: [
-              Icon(icon, size: 16, color: AppTheme.brandDeep),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700),
-              ),
-            ],
-          ),
+          Icon(icon, size: 16, color: AppTheme.brandDeep),
           const SizedBox(height: 10),
           Text(
             value,
+            textAlign: TextAlign.center,
             style: Theme.of(
               context,
             ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700),
           ),
         ],
       ),
@@ -667,7 +823,8 @@ class _BottomSheetInfoTile extends StatelessWidget {
         border: Border.all(color: AppTheme.border),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Container(
             width: 34,
@@ -680,14 +837,19 @@ class _BottomSheetInfoTile extends StatelessWidget {
             child: Icon(icon, size: 16, color: AppTheme.brandDeep),
           ),
           const SizedBox(height: 12),
-          Text(label, style: Theme.of(context).textTheme.bodySmall),
-          const SizedBox(height: 4),
           Text(
             value,
+            textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
               fontWeight: FontWeight.w800,
               color: valueColor,
             ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall,
           ),
         ],
       ),
@@ -700,6 +862,7 @@ class _BottomSheetNotePanel extends StatelessWidget {
     required this.title,
     required this.text,
     required this.icon,
+    this.subtitle,
     this.tone = const Color(0xFFF8FAFC),
     this.borderColor = AppTheme.border,
   });
@@ -707,6 +870,7 @@ class _BottomSheetNotePanel extends StatelessWidget {
   final String title;
   final String text;
   final IconData icon;
+  final String? subtitle;
   final Color tone;
   final Color borderColor;
 
@@ -734,6 +898,15 @@ class _BottomSheetNotePanel extends StatelessWidget {
                     context,
                   ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700),
                 ),
+                if ((subtitle ?? '').trim().isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    subtitle!,
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(color: AppTheme.mutedInk),
+                  ),
+                ],
                 const SizedBox(height: 6),
                 Text(text, style: Theme.of(context).textTheme.bodyMedium),
               ],
@@ -741,6 +914,121 @@ class _BottomSheetNotePanel extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _BottomSheetTimeline extends StatelessWidget {
+  const _BottomSheetTimeline({
+    required this.histories,
+    required this.titleBuilder,
+    required this.actorBuilder,
+    required this.colorBuilder,
+  });
+
+  final List<BookingStatusHistory> histories;
+  final String Function(BookingStatusHistory history) titleBuilder;
+  final String? Function(BookingStatusHistory history) actorBuilder;
+  final Color Function(BookingStatusHistory history) colorBuilder;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Status booking',
+          style: Theme.of(
+            context,
+          ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 12),
+        for (final item in histories) ...[
+          _BottomSheetTimelineTile(
+            title: titleBuilder(item),
+            subtitle: AppFormatters.toTimelineLabel(item.changedAt),
+            color: colorBuilder(item),
+            notes: item.notes,
+            actorLabel: actorBuilder(item),
+          ),
+          if (item != histories.last) const SizedBox(height: 12),
+        ],
+      ],
+    );
+  }
+}
+
+class _BottomSheetTimelineTile extends StatelessWidget {
+  const _BottomSheetTimelineTile({
+    required this.title,
+    required this.subtitle,
+    required this.color,
+    this.notes,
+    this.actorLabel,
+  });
+
+  final String title;
+  final String subtitle;
+  final Color color;
+  final String? notes;
+  final String? actorLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Column(
+          children: [
+            Container(
+              width: 12,
+              height: 12,
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ),
+            Container(width: 2, height: 42, color: AppTheme.border),
+          ],
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AppTheme.surface,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: AppTheme.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 4),
+                Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
+                if ((notes ?? '').trim().isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(notes!, style: Theme.of(context).textTheme.bodySmall),
+                ],
+                if ((actorLabel ?? '').trim().isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    actorLabel!,
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(color: AppTheme.mutedInk),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

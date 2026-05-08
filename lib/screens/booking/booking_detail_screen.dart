@@ -1,9 +1,10 @@
-// Tujuan: Menampilkan detail booking dengan konten yang lebih setara dengan website: ringkasan provider, detail booking, lokasi, status history, review, dan pembatalan.
+// Tujuan: Menampilkan detail booking dengan konten yang lebih setara dengan website: ringkasan provider, detail booking, lokasi, status history yang jelas, review, dan pembatalan dengan tile ringkasan kecil yang konsisten terpusat.
 // Caller: GoRouter /bookings/:id.
 // Dependensi: BookingProvider, BookingRepository, AppFormatters, AppPage/AppSectionCard/AppStatusPill/AppMessageState, AppTheme, url_launcher.
-// Main Functions: _submitReview, _cancelBooking, _openMaps, build.
-// Side Effects: Fetch history booking, submit review, membatalkan booking ke backend, dan membuka Google Maps.
+// Main Functions: _submitReview, _cancelBooking, _openMaps, _statusPresentation, _timelineTitle, build.
+// Side Effects: Fetch history booking, submit review, membatalkan booking ke backend, dan membuka Google Maps dengan timeline yang menampilkan alasan serta pelaku perubahan status.
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -145,13 +146,26 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
   }
 
   Future<void> _openMaps(Booking booking) async {
-    if (booking.locationLat == null || booking.locationLng == null) {
+    final mapUrl = _googleMapsUrl(booking);
+    if (mapUrl == null) {
       return;
     }
-    final url = Uri.parse(
-      'https://www.google.com/maps?q=${booking.locationLat},${booking.locationLng}',
-    );
+    final url = Uri.parse(mapUrl);
     await launchUrl(url, mode: LaunchMode.externalApplication);
+  }
+
+  String? _googleMapsUrl(Booking booking) {
+    final notes = booking.requestNotes ?? '';
+    final matched = RegExp(
+      r'https://www\.google\.com/maps\?q=[^\s]+',
+    ).firstMatch(notes);
+    if (matched != null) {
+      return matched.group(0);
+    }
+    if (booking.locationLat == null || booking.locationLng == null) {
+      return null;
+    }
+    return 'https://www.google.com/maps?q=${booking.locationLat},${booking.locationLng}';
   }
 
   Color _statusColor(String status) {
@@ -186,6 +200,89 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
     }
   }
 
+  _StatusPresentation _statusPresentation(
+    Booking booking,
+    List<BookingStatusHistory> histories,
+  ) {
+    final terminalHistory = _latestTerminalHistory(booking, histories);
+    if (booking.status == 'rejected') {
+      return const _StatusPresentation(
+        label: 'Ditolak',
+        color: Color(0xFFDC2626),
+      );
+    }
+    if (booking.status == 'cancelled' &&
+        terminalHistory?.changedByUser?.role?.toLowerCase() == 'provider') {
+      return const _StatusPresentation(
+        label: 'Ditolak',
+        color: Color(0xFFDC2626),
+      );
+    }
+    return _StatusPresentation(
+      label: _statusLabel(booking.status),
+      color: _statusColor(booking.status),
+    );
+  }
+
+  BookingStatusHistory? _latestTerminalHistory(
+    Booking booking,
+    List<BookingStatusHistory> histories,
+  ) {
+    for (final item in histories.reversed) {
+      if (item.toStatus == 'cancelled' || item.toStatus == 'rejected') {
+        return item;
+      }
+    }
+    return null;
+  }
+
+  String _timelineTitle(BookingStatusHistory history) {
+    final actorRole = history.changedByUser?.role?.toLowerCase();
+    switch (history.toStatus) {
+      case 'pending':
+        if (history.fromStatus == null || history.fromStatus!.isEmpty) {
+          return 'Booking dibuat';
+        }
+        return 'Booking menunggu konfirmasi';
+      case 'accepted':
+        return 'Booking diterima';
+      case 'completed':
+        return 'Booking selesai';
+      case 'rejected':
+        return 'Booking ditolak';
+      case 'cancelled':
+        return actorRole == 'provider'
+            ? 'Booking ditolak'
+            : 'Booking dibatalkan';
+      default:
+        return _statusLabel(history.toStatus);
+    }
+  }
+
+  Color _timelineColor(BookingStatusHistory history) {
+    if (history.toStatus == 'rejected' ||
+        (history.toStatus == 'cancelled' &&
+            history.changedByUser?.role?.toLowerCase() == 'provider')) {
+      return const Color(0xFFDC2626);
+    }
+    return _statusColor(history.toStatus);
+  }
+
+  String? _historyActorLabel(BookingStatusHistory history) {
+    final actor = history.changedByUser;
+    if (actor == null) {
+      return null;
+    }
+    final role = actor.role?.toLowerCase();
+    final prefix = switch (role) {
+      'provider' => 'Diubah oleh provider',
+      'user' => 'Diubah oleh pemesan',
+      'admin' => 'Diubah oleh admin',
+      _ => 'Diubah oleh',
+    };
+    return '$prefix ${actor.displayName}';
+  }
+
   String _providerName(Booking booking) {
     return booking.providerName ?? booking.providerEmail ?? 'Provider';
   }
@@ -212,7 +309,6 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
       appBar: AppBar(title: const Text('Detail Booking')),
       child: bookingAsync.when(
         data: (booking) {
-          final statusColor = _statusColor(booking.status);
           final historyFuture = ref
               .read(bookingRepositoryProvider)
               .getBookingHistory(widget.bookingId);
@@ -221,6 +317,25 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
             future: historyFuture,
             builder: (context, historySnapshot) {
               final histories = historySnapshot.data ?? booking.histories;
+              final statusPresentation = _statusPresentation(
+                booking,
+                histories,
+              );
+              final terminalHistory = _latestTerminalHistory(
+                booking,
+                histories,
+              );
+              final cancellationActorLabel = terminalHistory != null
+                  ? _historyActorLabel(terminalHistory)
+                  : null;
+              final googleMapsUrl = _googleMapsUrl(booking);
+              final cancellationTitle =
+                  terminalHistory?.toStatus == 'rejected' ||
+                      (terminalHistory?.toStatus == 'cancelled' &&
+                          terminalHistory?.changedByUser?.role?.toLowerCase() ==
+                              'provider')
+                  ? 'Alasan penolakan'
+                  : 'Alasan pembatalan';
 
               return ListView(
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
@@ -234,8 +349,8 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                       ),
                       const Spacer(),
                       AppStatusPill(
-                        label: _statusLabel(booking.status),
-                        color: statusColor,
+                        label: statusPresentation.label,
+                        color: statusPresentation.color,
                       ),
                     ],
                   ),
@@ -260,13 +375,15 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                               loadingHistory:
                                   historySnapshot.connectionState ==
                                   ConnectionState.waiting,
-                              statusColor: statusColor,
-                              statusLabel: _statusLabel(booking.status),
+                              timelineColor: _timelineColor,
+                              timelineTitle: _timelineTitle,
+                              historyActorLabel: _historyActorLabel,
                               durationLabel: _durationLabel(booking),
+                              cancellationTitle: cancellationTitle,
+                              cancellationActorLabel: cancellationActorLabel,
+                              googleMapsUrl: googleMapsUrl,
                               onCancel: _cancelling ? null : _cancelBooking,
-                              onOpenMaps:
-                                  booking.locationLat != null &&
-                                      booking.locationLng != null
+                              onOpenMaps: googleMapsUrl != null
                                   ? () => _openMaps(booking)
                                   : null,
                               reviewSection: _buildReviewSection(booking),
@@ -297,13 +414,15 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                               loadingHistory:
                                   historySnapshot.connectionState ==
                                   ConnectionState.waiting,
-                              statusColor: statusColor,
-                              statusLabel: _statusLabel(booking.status),
+                              timelineColor: _timelineColor,
+                              timelineTitle: _timelineTitle,
+                              historyActorLabel: _historyActorLabel,
                               durationLabel: _durationLabel(booking),
+                              cancellationTitle: cancellationTitle,
+                              cancellationActorLabel: cancellationActorLabel,
+                              googleMapsUrl: googleMapsUrl,
                               onCancel: _cancelling ? null : _cancelBooking,
-                              onOpenMaps:
-                                  booking.locationLat != null &&
-                                      booking.locationLng != null
+                              onOpenMaps: googleMapsUrl != null
                                   ? () => _openMaps(booking)
                                   : null,
                               reviewSection: _buildReviewSection(booking),
@@ -369,9 +488,11 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
       );
     }
 
-    if (booking.status == 'cancelled') {
+    if (booking.status == 'cancelled' || booking.status == 'rejected') {
       return const AppSectionCard(
-        child: Text('Rating tidak tersedia untuk booking yang dibatalkan.'),
+        child: Text(
+          'Rating tidak tersedia untuk booking yang dibatalkan atau ditolak.',
+        ),
       );
     }
 
@@ -461,9 +582,13 @@ class _BookingDetailBody extends StatelessWidget {
     required this.booking,
     required this.histories,
     required this.loadingHistory,
-    required this.statusColor,
-    required this.statusLabel,
+    required this.timelineColor,
+    required this.timelineTitle,
+    required this.historyActorLabel,
     required this.durationLabel,
+    required this.cancellationTitle,
+    required this.cancellationActorLabel,
+    required this.googleMapsUrl,
     required this.onCancel,
     required this.onOpenMaps,
     required this.reviewSection,
@@ -472,9 +597,13 @@ class _BookingDetailBody extends StatelessWidget {
   final Booking booking;
   final List<BookingStatusHistory> histories;
   final bool loadingHistory;
-  final Color statusColor;
-  final String statusLabel;
+  final Color Function(BookingStatusHistory history) timelineColor;
+  final String Function(BookingStatusHistory history) timelineTitle;
+  final String? Function(BookingStatusHistory history) historyActorLabel;
   final String durationLabel;
+  final String cancellationTitle;
+  final String? cancellationActorLabel;
+  final String? googleMapsUrl;
   final VoidCallback? onCancel;
   final VoidCallback? onOpenMaps;
   final Widget reviewSection;
@@ -558,6 +687,27 @@ class _BookingDetailBody extends StatelessWidget {
             ],
           ),
         ),
+        if ((booking.cancelReason ?? '').trim().isNotEmpty) ...[
+          const SizedBox(height: 16),
+          AppSectionCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AppSectionHeader(
+                  title: cancellationTitle,
+                  subtitle:
+                      cancellationActorLabel ?? 'Tersimpan pada status booking',
+                ),
+                const SizedBox(height: 14),
+                _NotePanel(
+                  title: cancellationTitle,
+                  text: booking.cancelReason!,
+                  icon: Icons.info_outline_rounded,
+                ),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: 16),
         AppSectionCard(
           child: Column(
@@ -583,6 +733,14 @@ class _BookingDetailBody extends StatelessWidget {
                   ),
                 ],
               ),
+              if (onOpenMaps != null && googleMapsUrl != null) ...[
+                const SizedBox(height: 16),
+                _ClickableLinkPanel(
+                  title: 'Link Google Maps',
+                  url: googleMapsUrl!,
+                  onTap: onOpenMaps!,
+                ),
+              ],
               const SizedBox(height: 16),
               Align(
                 alignment: Alignment.centerLeft,
@@ -652,10 +810,11 @@ class _BookingDetailBody extends StatelessWidget {
               else
                 for (final item in histories) ...[
                   _TimelineTile(
-                    title: item.toStatus,
+                    title: timelineTitle(item),
                     subtitle: AppFormatters.toTimelineLabel(item.changedAt),
-                    color: statusColor,
+                    color: timelineColor(item),
                     notes: item.notes,
+                    actorLabel: historyActorLabel(item),
                   ),
                   if (item != histories.last) const SizedBox(height: 12),
                 ],
@@ -710,17 +869,23 @@ class _InfoChipTile extends StatelessWidget {
         border: Border.all(color: AppTheme.border),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(icon, size: 18, color: AppTheme.mutedInk),
           const SizedBox(height: 10),
-          Text(label, style: Theme.of(context).textTheme.bodySmall),
-          const SizedBox(height: 4),
           Text(
             value,
+            textAlign: TextAlign.center,
             style: Theme.of(
               context,
             ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall,
           ),
         ],
       ),
@@ -775,18 +940,70 @@ class _NotePanel extends StatelessWidget {
   }
 }
 
+class _ClickableLinkPanel extends StatelessWidget {
+  const _ClickableLinkPanel({
+    required this.title,
+    required this.url,
+    required this.onTap,
+  });
+
+  final String title;
+  final String url;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final linkStyle = Theme.of(context).textTheme.bodyMedium?.copyWith(
+      color: AppTheme.info,
+      fontWeight: FontWeight.w700,
+      decoration: TextDecoration.underline,
+    );
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppTheme.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 8),
+          RichText(
+            text: TextSpan(
+              text: url,
+              style: linkStyle,
+              recognizer: TapGestureRecognizer()..onTap = onTap,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _TimelineTile extends StatelessWidget {
   const _TimelineTile({
     required this.title,
     required this.subtitle,
     required this.color,
     this.notes,
+    this.actorLabel,
   });
 
   final String title;
   final String subtitle;
   final Color color;
   final String? notes;
+  final String? actorLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -830,6 +1047,15 @@ class _TimelineTile extends StatelessWidget {
                   const SizedBox(height: 8),
                   Text(notes!, style: Theme.of(context).textTheme.bodySmall),
                 ],
+                if ((actorLabel ?? '').trim().isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    actorLabel!,
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(color: AppTheme.mutedInk),
+                  ),
+                ],
               ],
             ),
           ),
@@ -837,4 +1063,11 @@ class _TimelineTile extends StatelessWidget {
       ],
     );
   }
+}
+
+class _StatusPresentation {
+  const _StatusPresentation({required this.label, required this.color});
+
+  final String label;
+  final Color color;
 }

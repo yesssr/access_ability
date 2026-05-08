@@ -1,7 +1,7 @@
-// Tujuan: Mapping payload booking, identitas user/provider, waktu pembuatan, review, dan status history dari backend.
+// Tujuan: Mapping payload booking, identitas user/provider, waktu pembuatan, review, dan status history dari backend termasuk pelaku perubahan status booking.
 // Caller: BookingService, BookingCard, booking screens, provider dashboard.
 // Dependensi: Payload /api/v1/bookings dan /api/v1/bookings/:id/history.
-// Main Functions: Booking.fromJson, BookingStatusHistory.fromJson.
+// Main Functions: Booking.fromJson, BookingStatusHistory.fromJson, BookingHistoryActor.fromJson.
 // Side Effects: Tidak ada; parsing data lokal.
 
 class Booking {
@@ -109,23 +109,71 @@ class Booking {
 
 class BookingStatusHistory {
   const BookingStatusHistory({
+    required this.id,
+    required this.bookingId,
     required this.fromStatus,
     required this.toStatus,
+    this.changedBy,
     required this.changedAt,
     this.notes,
+    this.changedByUser,
   });
 
+  final String id;
+  final String bookingId;
   final String? fromStatus;
   final String toStatus;
+  final String? changedBy;
   final String changedAt;
   final String? notes;
+  final BookingHistoryActor? changedByUser;
 
   factory BookingStatusHistory.fromJson(Map<String, dynamic> json) {
+    final changedByUser = json['changedByUser'];
     return BookingStatusHistory(
+      id: (json['id'] ?? '').toString(),
+      bookingId: (json['booking_id'] ?? '').toString(),
       fromStatus: json['from_status']?.toString(),
       toStatus: (json['to_status'] ?? '').toString(),
+      changedBy: json['changed_by']?.toString(),
       changedAt: (json['changed_at'] ?? '').toString(),
       notes: json['notes']?.toString(),
+      changedByUser: changedByUser is Map<String, dynamic>
+          ? BookingHistoryActor.fromJson(changedByUser)
+          : null,
+    );
+  }
+}
+
+class BookingHistoryActor {
+  const BookingHistoryActor({
+    required this.id,
+    this.fullName,
+    this.email,
+    this.role,
+  });
+
+  final String id;
+  final String? fullName;
+  final String? email;
+  final String? role;
+
+  String get displayName {
+    if ((fullName ?? '').trim().isNotEmpty) {
+      return fullName!.trim();
+    }
+    if ((email ?? '').trim().isNotEmpty) {
+      return email!.trim();
+    }
+    return 'Pengguna';
+  }
+
+  factory BookingHistoryActor.fromJson(Map<String, dynamic> json) {
+    return BookingHistoryActor(
+      id: (json['id'] ?? '').toString(),
+      fullName: json['full_name']?.toString(),
+      email: json['email']?.toString(),
+      role: json['role']?.toString(),
     );
   }
 }

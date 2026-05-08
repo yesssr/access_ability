@@ -1,13 +1,15 @@
-// Tujuan: Menampilkan detail provider yang isinya mengikuti website, termasuk summary provider, sertifikasi, kategori layanan, ulasan terbaru, dan jadwal tersedia dengan format waktu yang mudah dipahami dalam alur mobile yang lebih bersih.
+// Tujuan: Menampilkan detail provider yang mengikuti website, termasuk summary provider, sertifikasi dengan preview klik, kategori layanan, ulasan terbaru, dan jadwal tersedia.
 // Caller: GoRouter /providers/:id.
-// Dependensi: providerDetailProvider, ProviderRepository, AppFormatters, AppPage/AppSectionCard/AppStatusPill, AppTheme.
-// Main Functions: ProviderDetailScreen.build, _availabilityDayLabel, _availabilityItems.
-// Side Effects: Fetch detail provider, fetch review provider, dan navigasi ke flow booking tanpa mengganti halaman asal.
+// Dependensi: providerDetailProvider, ProviderRepository, model ProviderProfile/ProviderCertificate, AppFormatters, AppPage/AppSectionCard/AppStatusPill, AppTheme.
+// Main Functions: ProviderDetailScreen.build, _availabilityDayLabel, _mergeWithSeed, _openCertificatePreview.
+// Side Effects: Fetch detail provider + review, menampilkan modal preview sertifikat, dan navigasi ke flow booking.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../models/certificate.dart';
+import '../../models/provider.dart';
 import '../../models/review.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/provider_list_provider.dart';
@@ -16,9 +18,14 @@ import '../../utils/formatters.dart';
 import '../../widgets/app_ui.dart';
 
 class ProviderDetailScreen extends ConsumerWidget {
-  const ProviderDetailScreen({super.key, required this.providerId});
+  const ProviderDetailScreen({
+    super.key,
+    required this.providerId,
+    this.seedProvider,
+  });
 
   final String providerId;
+  final ProviderProfile? seedProvider;
 
   String _availabilityDayLabel(int dayOfWeek) {
     const labels = {
@@ -33,6 +40,153 @@ class ProviderDetailScreen extends ConsumerWidget {
     return labels[dayOfWeek] ?? 'Hari $dayOfWeek';
   }
 
+  ProviderProfile _mergeWithSeed(ProviderProfile detail) {
+    final seed = seedProvider;
+    if (seed == null) {
+      return detail;
+    }
+
+    return ProviderProfile(
+      id: detail.id,
+      fullName: detail.fullName.isNotEmpty ? detail.fullName : seed.fullName,
+      baseLocationCity: detail.baseLocationCity.isNotEmpty
+          ? detail.baseLocationCity
+          : seed.baseLocationCity,
+      pricePerHour: detail.pricePerHour > 0 ? detail.pricePerHour : seed.pricePerHour,
+      isVerified: detail.isVerified || seed.isVerified,
+      bio: (detail.bio ?? '').trim().isNotEmpty ? detail.bio : seed.bio,
+      yearsExperience: detail.yearsExperience ?? seed.yearsExperience,
+      profileImageUrl: (detail.profileImageUrl ?? '').trim().isNotEmpty
+          ? detail.profileImageUrl
+          : seed.profileImageUrl,
+      avgRating: detail.avgRating ?? seed.avgRating,
+      totalReviews: detail.totalReviews ?? seed.totalReviews,
+      verificationStatus: detail.verificationStatus.isNotEmpty
+          ? detail.verificationStatus
+          : seed.verificationStatus,
+      email: (detail.email ?? '').trim().isNotEmpty ? detail.email : seed.email,
+      phoneNumber: (detail.phoneNumber ?? '').trim().isNotEmpty
+          ? detail.phoneNumber
+          : seed.phoneNumber,
+      provinceId: detail.provinceId ?? seed.provinceId,
+      provinceName: (detail.provinceName ?? '').trim().isNotEmpty
+          ? detail.provinceName
+          : seed.provinceName,
+      regencyId: detail.regencyId ?? seed.regencyId,
+      regencyName: (detail.regencyName ?? '').trim().isNotEmpty
+          ? detail.regencyName
+          : seed.regencyName,
+      specializations: detail.specializations.isNotEmpty
+          ? detail.specializations
+          : seed.specializations,
+      certifications: detail.certifications.isNotEmpty
+          ? detail.certifications
+          : seed.certifications,
+      availabilities: detail.availabilities.isNotEmpty
+          ? detail.availabilities
+          : seed.availabilities,
+    );
+  }
+
+  bool _isImageUrl(String url) {
+    final normalized = url.toLowerCase();
+    return normalized.endsWith('.png') ||
+        normalized.endsWith('.jpg') ||
+        normalized.endsWith('.jpeg') ||
+        normalized.endsWith('.webp');
+  }
+
+  void _openCertificatePreview(
+    BuildContext context,
+    ProviderCertificate certificate,
+  ) {
+    final canRenderImage = certificate.fileUrl.isNotEmpty &&
+        (_isImageUrl(certificate.fileUrl) ||
+            certificate.fileUrl.contains('/images/') ||
+            certificate.fileUrl.contains('/uploads/'));
+
+    showDialog<void>(
+      context: context,
+      builder: (context) {
+        return Dialog(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 740, maxHeight: 760),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    certificate.name,
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    certificate.fileUrl.isNotEmpty
+                        ? certificate.fileUrl
+                        : 'File sertifikat tidak tersedia',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: AppTheme.mutedInk,
+                        ),
+                  ),
+                  const SizedBox(height: 14),
+                  Expanded(
+                    child: Container(
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: AppTheme.surface,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: AppTheme.border),
+                      ),
+                      child: canRenderImage
+                          ? ClipRRect(
+                              borderRadius: BorderRadius.circular(16),
+                              child: InteractiveViewer(
+                                minScale: 1,
+                                maxScale: 4,
+                                child: Image.network(
+                                  certificate.fileUrl,
+                                  fit: BoxFit.contain,
+                                  errorBuilder: (ctx, err, stack) => const Center(
+                                    child: Text(
+                                      'Gagal memuat preview gambar sertifikat.',
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            )
+                          : const Center(
+                              child: Padding(
+                                padding: EdgeInsets.all(20),
+                                child: Text(
+                                  'Preview gambar tidak tersedia untuk file ini.\nSilakan buka URL sertifikat untuk melihat dokumen asli.',
+                                  textAlign: TextAlign.center,
+                                ),
+                              ),
+                            ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: FilledButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: const Text('Tutup'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final detailAsync = ref.watch(providerDetailProvider(providerId));
@@ -40,7 +194,8 @@ class ProviderDetailScreen extends ConsumerWidget {
     return AppPage(
       appBar: AppBar(title: const Text('Detail Provider')),
       child: detailAsync.when(
-        data: (provider) {
+        data: (rawProvider) {
+          final provider = _mergeWithSeed(rawProvider);
           final reviewsFuture = ref
               .read(providerRepositoryProvider)
               .getProviderReviews(provider.id, limit: 3);
@@ -125,31 +280,18 @@ class ProviderDetailScreen extends ConsumerWidget {
                                     'Belum ada sertifikat yang terdaftar.',
                                   )
                                 else
-                                  Wrap(
-                                    spacing: 8,
-                                    runSpacing: 8,
-                                    children: provider.certifications.map((
-                                      item,
-                                    ) {
-                                      final status = item.verificationStatus
-                                          .toLowerCase();
-                                      final color = switch (status) {
-                                        'verified' ||
-                                        'approved' => AppTheme.brand,
-                                        'rejected' => const Color(0xFFDC2626),
-                                        _ => AppTheme.accent,
-                                      };
-                                      final label = switch (status) {
-                                        'verified' ||
-                                        'approved' => 'Terverifikasi',
-                                        'rejected' => 'Ditolak',
-                                        _ => 'Menunggu',
-                                      };
-                                      return AppStatusPill(
-                                        label: label,
-                                        color: color,
-                                      );
-                                    }).toList(),
+                                  Column(
+                                    children: [
+                                      for (final item in provider.certifications) ...[
+                                        _CertificationPreviewTile(
+                                          certificate: item,
+                                          onTap: () =>
+                                              _openCertificatePreview(context, item),
+                                        ),
+                                        if (item != provider.certifications.last)
+                                          const SizedBox(height: 10),
+                                      ],
+                                    ],
                                   ),
                               ],
                             ),
@@ -443,6 +585,64 @@ class _ReviewTile extends StatelessWidget {
           Text(review.comment!, style: Theme.of(context).textTheme.bodyMedium),
         ],
       ],
+    );
+  }
+}
+
+class _CertificationPreviewTile extends StatelessWidget {
+  const _CertificationPreviewTile({
+    required this.certificate,
+    required this.onTap,
+  });
+
+  final ProviderCertificate certificate;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = certificate.verificationStatus.toLowerCase();
+    final color = switch (status) {
+      'verified' || 'approved' => AppTheme.brand,
+      'rejected' => const Color(0xFFDC2626),
+      _ => AppTheme.accent,
+    };
+    final label = switch (status) {
+      'verified' || 'approved' => 'Terverifikasi',
+      'rejected' => 'Ditolak',
+      _ => 'Menunggu',
+    };
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF8FAFC),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppTheme.border),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.workspace_premium_outlined, size: 18),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                certificate.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            AppStatusPill(label: label, color: color),
+            const SizedBox(width: 8),
+            const Icon(Icons.open_in_full_rounded, size: 18),
+          ],
+        ),
+      ),
     );
   }
 }

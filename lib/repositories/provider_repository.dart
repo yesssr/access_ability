@@ -1,8 +1,8 @@
 // Tujuan: Repository provider dengan cache TTL untuk listing/detail/profil/certificate/availability/review/specialization dan aksi admin termasuk update lokasi provider serta invalidasi cache profil saat foto user provider berubah.
 // Caller: provider screens, provider dashboard, admin dashboard, register provider flow.
 // Dependensi: ProviderService, CacheService, model provider/location/service/certificate/review.
-// Main Functions: getProviders, getProviderDetail, getCurrentProviderProfile, clearProviderCaches, getCertificates, create/update/delete availability, getProviderReviews, getSpecializations, verifyProvider.
-// Side Effects: Cache read/write/delete dan HTTP write provider actions via service, termasuk invalidasi cache setelah perubahan province/regency atau foto profil provider.
+// Main Functions: getProviders, getProviderDetail, getCurrentProviderProfile, clearProviderCaches, getCertificates, create/update/delete availability, getProviderReviews, getSpecializations, verifyProvider, verifyProviderCertificate.
+// Side Effects: Cache read/write/delete dan HTTP write provider actions via service, termasuk invalidasi cache setelah perubahan province/regency, foto profil provider, dan status verifikasi sertifikat.
 
 import 'dart:convert';
 import 'dart:io';
@@ -330,7 +330,22 @@ class ProviderRepository {
       providerId,
       verificationStatus,
     );
-    await _cacheService.delete('provider:list:{}');
+    await _cacheService.clearByPrefix('provider:list:');
+    return updated;
+  }
+
+  Future<ProviderCertificate> verifyProviderCertificate(
+    String providerId,
+    String certificateId,
+    String verificationStatus,
+  ) async {
+    final updated = await _service.verifyProviderCertificate(
+      providerId,
+      certificateId,
+      verificationStatus,
+    );
+    await _cacheService.delete('provider:certificates');
+    await _cacheService.clearByPrefix('provider:list:');
     return updated;
   }
 }

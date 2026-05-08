@@ -13,6 +13,7 @@ class ProviderCertificate {
     required this.uploadedAt,
     this.expiresAt,
     this.verificationStatus = 'pending',
+    this.isVerified,
   });
 
   final String id;
@@ -22,6 +23,24 @@ class ProviderCertificate {
   final DateTime uploadedAt;
   final DateTime? expiresAt;
   final String verificationStatus; // pending, verified, rejected
+  final bool? isVerified;
+
+  static String _normalizeVerificationStatus(Map<String, dynamic> json) {
+    final raw = (json['verification_status'] ?? '').toString().toLowerCase();
+    if (raw == 'approved' || raw == 'verified' || raw == 'rejected') {
+      return raw;
+    }
+
+    final isVerifiedRaw = json['is_verified'];
+    final normalizedIsVerified = isVerifiedRaw is bool
+        ? isVerifiedRaw
+        : (isVerifiedRaw?.toString().toLowerCase() == 'true');
+    if (normalizedIsVerified) {
+      return 'approved';
+    }
+
+    return 'pending';
+  }
 
   factory ProviderCertificate.fromJson(Map<String, dynamic> json) {
     final derivedName =
@@ -45,7 +64,12 @@ class ProviderCertificate {
       expiresAt: json['expires_at'] != null
           ? DateTime.tryParse(json['expires_at'].toString())
           : null,
-      verificationStatus: (json['verification_status'] ?? 'pending').toString(),
+      verificationStatus: _normalizeVerificationStatus(json),
+      isVerified: json['is_verified'] is bool
+          ? json['is_verified'] as bool
+          : (json['is_verified'] != null
+                ? json['is_verified'].toString().toLowerCase() == 'true'
+                : null),
     );
   }
 
@@ -58,6 +82,7 @@ class ProviderCertificate {
       'uploaded_at': uploadedAt.toIso8601String(),
       'expires_at': expiresAt?.toIso8601String(),
       'verification_status': verificationStatus,
+      'is_verified': isVerified,
     };
   }
 
@@ -69,6 +94,7 @@ class ProviderCertificate {
     DateTime? uploadedAt,
     DateTime? expiresAt,
     String? verificationStatus,
+    bool? isVerified,
   }) {
     return ProviderCertificate(
       id: id ?? this.id,
@@ -78,6 +104,7 @@ class ProviderCertificate {
       uploadedAt: uploadedAt ?? this.uploadedAt,
       expiresAt: expiresAt ?? this.expiresAt,
       verificationStatus: verificationStatus ?? this.verificationStatus,
+      isVerified: isVerified ?? this.isVerified,
     );
   }
 }

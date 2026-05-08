@@ -454,7 +454,10 @@ class _ProviderSearchScreenState extends ConsumerState<ProviderSearchScreen> {
                     for (final item in filteredItems)
                       ProviderCard(
                         provider: item,
-                        onTap: () => context.push('/providers/${item.id}'),
+                        onTap: () => context.push(
+                          '/providers/${item.id}',
+                          extra: item,
+                        ),
                       ),
                     AppSectionCard(
                       child: Column(

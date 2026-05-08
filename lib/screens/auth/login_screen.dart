@@ -127,14 +127,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             ],
           ),
           const SizedBox(height: 20),
-          const AuthInfoStrip(
-            icon: Icons.login_rounded,
-            title: 'Akses yang paling sering dipakai',
-            subtitle:
-                'Masuk dulu, lalu sistem akan langsung mengarahkan Anda ke area yang sesuai dengan role akun.',
-            tone: AppTheme.info,
-          ),
-          const SizedBox(height: 14),
           AppSectionCard(
             child: Form(
               key: _formKey,
@@ -165,10 +157,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   SizedBox(
                     width: double.infinity,
                     child: OutlinedButton.icon(
-                      onPressed: authState.loading ? null : _loginWithGoogle,
+                      onPressed: authState.googleLoading ? null : _loginWithGoogle,
                       icon: const Icon(Icons.language_rounded),
                       label: Text(
-                        authState.loading
+                        authState.googleLoading
                             ? 'Memproses Google...'
                             : 'Lanjutkan dengan Google',
                       ),
@@ -187,7 +179,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                   const SizedBox(height: 18),
                   const AuthFormSection(
-                    title: 'Email akun',
+                    title: 'Email',
                     subtitle:
                         'Gunakan email yang sudah terdaftar di ACCESS-ABILITY.',
                   ),

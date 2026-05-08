@@ -15,6 +15,7 @@ class AuthState {
   const AuthState({
     this.user,
     this.loading = false,
+    this.googleLoading = false,
     this.initialized = false,
     this.error,
     this.fieldErrors = const {},
@@ -22,6 +23,7 @@ class AuthState {
 
   final User? user;
   final bool loading;
+  final bool googleLoading;
   final bool initialized;
   final String? error;
   final Map<String, String> fieldErrors;
@@ -31,6 +33,7 @@ class AuthState {
   AuthState copyWith({
     User? user,
     bool? loading,
+    bool? googleLoading,
     bool? initialized,
     String? error,
     Map<String, String>? fieldErrors,
@@ -39,6 +42,7 @@ class AuthState {
     return AuthState(
       user: user ?? this.user,
       loading: loading ?? this.loading,
+      googleLoading: googleLoading ?? this.googleLoading,
       initialized: initialized ?? this.initialized,
       error: clearError ? null : (error ?? this.error),
       fieldErrors: fieldErrors ?? this.fieldErrors,
@@ -86,18 +90,18 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   Future<bool> loginWithGoogleMobile() async {
     state = state.copyWith(
-      loading: true,
+      googleLoading: true,
       initialized: true,
       clearError: true,
     );
     final repo = ref.read(authRepositoryProvider);
     try {
       final user = await repo.loginWithGoogleMobile();
-      state = AuthState(user: user, initialized: true, loading: false);
+      state = AuthState(user: user, initialized: true, googleLoading: false);
       return true;
     } catch (e) {
       state = state.copyWith(
-        loading: false,
+        googleLoading: false,
         initialized: true,
         error: repo.parseError(e),
       );

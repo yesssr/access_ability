@@ -1,8 +1,8 @@
 // Tujuan: Adapter HTTP untuk listing/detail provider, lokasi, service type, profil provider, sertifikat, availability, ulasan, spesialisasi, dan verifikasi admin termasuk update lokasi provider serta debug log error yang lebih mudah disalin saat pencarian provider bermasalah.
 // Caller: ProviderRepository.
 // Dependensi: ApiClient, ProviderApiConfig, model ProviderProfile/ServiceType/Location/Certificate/Review.
-// Main Functions: fetchProviders, fetchProviderDetail, fetchCurrentProviderProfile, updateProviderProfile, fetchCertificates, create/update/delete availability, fetchProviderReviews, fetchSpecializations, verifyProvider.
-// Side Effects: HTTP request GET/POST/PUT/PATCH/DELETE ke backend provider-related endpoints, termasuk parsing beberapa variasi bentuk response lokasi, pengiriman pasangan province/regency saat update profil, dan debug print saat request provider gagal.
+// Main Functions: fetchProviders, fetchProviderDetail, fetchCurrentProviderProfile, updateProviderProfile, fetchCertificates, create/update/delete availability, fetchProviderReviews, fetchSpecializations, verifyProvider, verifyProviderCertificate.
+// Side Effects: HTTP request GET/POST/PUT/PATCH/DELETE ke backend provider-related endpoints, termasuk normalisasi URL media (foto profil/sertifikat), pengiriman pasangan province/regency saat update profil, payload upload sertifikat yang diselaraskan dengan web (`provider_certificate` saja), dan debug print saat request provider gagal.
 
 import 'dart:io';
 import 'package:dio/dio.dart';
@@ -27,6 +27,81 @@ class ProviderService {
     if (kDebugMode) {
       debugPrint('[ProviderService] $message');
     }
+  }
+
+  String? _toAbsoluteUrl(String? raw) {
+    final value = raw?.trim();
+    if (value == null || value.isEmpty) {
+      return null;
+    }
+
+    if (value.startsWith('http://') || value.startsWith('https://')) {
+      return value;
+    }
+
+    final base = Uri.parse(_apiClient.dio.options.baseUrl);
+    final origin = '${base.scheme}://${base.authority}';
+
+    if (value.startsWith('//')) {
+      return '${base.scheme}:$value';
+    }
+
+    if (value.startsWith('/')) {
+      return '$origin$value';
+    }
+
+    return '$origin/$value';
+  }
+
+  Map<String, dynamic> _normalizeProviderPayload(Map<String, dynamic> raw) {
+    final normalized = Map<String, dynamic>.from(raw);
+
+    final directImage =
+        normalized['profile_image_url']?.toString() ??
+        normalized['image_url']?.toString();
+    final normalizedImage = _toAbsoluteUrl(directImage);
+    if (normalizedImage != null && normalizedImage.isNotEmpty) {
+      normalized['profile_image_url'] = normalizedImage;
+      normalized['image_url'] = normalizedImage;
+    }
+
+    final userRaw = normalized['user'];
+    if (userRaw is Map<String, dynamic>) {
+      final userMap = Map<String, dynamic>.from(userRaw);
+      final userImage =
+          userMap['image_url']?.toString() ??
+          userMap['profile_image_url']?.toString();
+      final normalizedUserImage = _toAbsoluteUrl(userImage);
+      if (normalizedUserImage != null && normalizedUserImage.isNotEmpty) {
+        userMap['image_url'] = normalizedUserImage;
+        userMap['profile_image_url'] = normalizedUserImage;
+      }
+      normalized['user'] = userMap;
+    }
+
+    final rawCertifications =
+        normalized['certifications'] ??
+        normalized['provider_certifications'] ??
+        normalized['certification_items'];
+    if (rawCertifications is List) {
+      final normalizedCerts = rawCertifications
+          .whereType<Map<String, dynamic>>()
+          .map((item) {
+            final cert = Map<String, dynamic>.from(item);
+            final certUrl = cert['file_url']?.toString();
+            final normalizedCertUrl = _toAbsoluteUrl(certUrl);
+            if (normalizedCertUrl != null && normalizedCertUrl.isNotEmpty) {
+              cert['file_url'] = normalizedCertUrl;
+            }
+            return cert;
+          })
+          .toList();
+      normalized['certifications'] = normalizedCerts;
+      normalized['provider_certifications'] = normalizedCerts;
+      normalized['certification_items'] = normalizedCerts;
+    }
+
+    return normalized;
   }
 
   Future<PaginatedList<ProviderProfile>> fetchProviders({
@@ -57,7 +132,7 @@ class ProviderService {
         ? <ProviderProfile>[]
         : items
               .whereType<Map<String, dynamic>>()
-              .map((e) => ProviderProfile.fromJson(e))
+          .map((e) => ProviderProfile.fromJson(_normalizeProviderPayload(e)))
               .toList();
 
     final pagination = meta is Map<String, dynamic>
@@ -85,7 +160,7 @@ class ProviderService {
       rethrow;
     }
     final provider = response.data['data']?['provider'] as Map<String, dynamic>;
-    return ProviderProfile.fromJson(provider);
+    return ProviderProfile.fromJson(_normalizeProviderPayload(provider));
   }
 
   Future<List<ServiceType>> fetchServiceTypes() async {
@@ -154,7 +229,7 @@ class ProviderService {
   Future<ProviderProfile> fetchCurrentProviderProfile() async {
     final response = await _apiClient.dio.get('/api/v1/providers/me/profile');
     final data = response.data['data']?['provider'] as Map<String, dynamic>;
-    return ProviderProfile.fromJson(data);
+    return ProviderProfile.fromJson(_normalizeProviderPayload(data));
   }
 
   Future<ProviderProfile> updateProviderProfile({
@@ -184,7 +259,7 @@ class ProviderService {
       data: payload,
     );
     final data = response.data['data']?['provider'] as Map<String, dynamic>;
-    return ProviderProfile.fromJson(data);
+    return ProviderProfile.fromJson(_normalizeProviderPayload(data));
   }
 
   Future<List<ProviderCertificate>> fetchCertificates() async {
@@ -195,7 +270,15 @@ class ProviderService {
     if (items is! List) return const [];
     return items
         .whereType<Map<String, dynamic>>()
-        .map((e) => ProviderCertificate.fromJson(e))
+        .map((item) {
+          final normalized = Map<String, dynamic>.from(item);
+          final normalizedUrl =
+              _toAbsoluteUrl(normalized['file_url']?.toString()) ?? '';
+          if (normalizedUrl.isNotEmpty) {
+            normalized['file_url'] = normalizedUrl;
+          }
+          return ProviderCertificate.fromJson(normalized);
+        })
         .toList();
   }
 
@@ -205,13 +288,12 @@ class ProviderService {
     DateTime? expiresAt,
     void Function(int sentBytes, int totalBytes)? onSendProgress,
   }) async {
+    // Backend expects multipart file field `certificate_file`.
     final formData = FormData.fromMap({
-      'provider_certificate': await MultipartFile.fromFile(
+      'certificate_file': await MultipartFile.fromFile(
         file.path,
         filename: file.path.split('/').last,
       ),
-      'name': name,
-      if (expiresAt != null) 'expires_at': expiresAt.toIso8601String(),
     });
 
     final response = await _apiClient.dio.post(
@@ -222,7 +304,12 @@ class ProviderService {
     );
     final data =
         response.data['data']?['certification'] as Map<String, dynamic>;
-    return ProviderCertificate.fromJson(data);
+    final normalized = Map<String, dynamic>.from(data);
+    final normalizedUrl = _toAbsoluteUrl(normalized['file_url']?.toString());
+    if (normalizedUrl != null && normalizedUrl.isNotEmpty) {
+      normalized['file_url'] = normalizedUrl;
+    }
+    return ProviderCertificate.fromJson(normalized);
   }
 
   Future<ProviderAvailability> createAvailability({
@@ -334,6 +421,44 @@ class ProviderService {
       data: {'verification_status': verificationStatus},
     );
     final data = response.data['data']?['provider'] as Map<String, dynamic>;
-    return ProviderProfile.fromJson(data);
+    return ProviderProfile.fromJson(_normalizeProviderPayload(data));
+  }
+
+  Future<ProviderCertificate> verifyProviderCertificate(
+    String providerId,
+    String certificateId,
+    String verificationStatus,
+  ) async {
+    final isVerified = verificationStatus.toLowerCase() == 'approved';
+
+    Future<ProviderCertificate> parseCertification(
+      Response<dynamic> response,
+    ) async {
+      final raw =
+          (response.data['data']?['certification'] ??
+                  response.data['data']?['certificate'])
+              as Map<String, dynamic>;
+      final normalized = Map<String, dynamic>.from(raw);
+      final normalizedUrl = _toAbsoluteUrl(normalized['file_url']?.toString());
+      if (normalizedUrl != null && normalizedUrl.isNotEmpty) {
+        normalized['file_url'] = normalizedUrl;
+      }
+      return ProviderCertificate.fromJson(normalized);
+    }
+
+    try {
+      final response = await _apiClient.dio.patch(
+        '/api/v1/providers/certifications/$certificateId/verification',
+        data: {'is_verified': isVerified},
+      );
+      return parseCertification(response);
+    } on DioException {
+      // Backward-compat fallback for deployments that still expect provider-scoped path.
+      final response = await _apiClient.dio.patch(
+        '/api/v1/providers/$providerId/certifications/$certificateId/verification',
+        data: {'verification_status': verificationStatus},
+      );
+      return parseCertification(response);
+    }
   }
 }

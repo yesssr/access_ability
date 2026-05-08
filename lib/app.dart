@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'models/provider.dart';
 import 'providers/auth_provider.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/register_provider/register_provider_screen.dart';
@@ -16,9 +17,11 @@ import 'screens/booking/booking_detail_screen.dart';
 import 'screens/booking/booking_list_screen.dart';
 import 'screens/booking/booking_order_screen.dart';
 import 'screens/dashboard/admin_dashboard_screen.dart';
+import 'screens/dashboard/admin_provider_detail_screen.dart';
 import 'screens/dashboard/provider_dashboard_screen.dart';
 import 'screens/dashboard/user_dashboard_screen.dart';
 import 'screens/home/home_screen.dart';
+import 'screens/profile/admin_profile_screen.dart';
 import 'screens/profile/provider_profile_screen.dart';
 import 'screens/profile/user_profile_screen.dart';
 import 'screens/provider/detail_screen.dart';
@@ -86,7 +89,19 @@ class _AppState extends ConsumerState<App> {
             location.startsWith('/bookings') ||
             location == '/booking/new' ||
             location == '/profile' ||
-            location == '/provider/profile';
+          location == '/provider/profile' ||
+          location == '/admin/profile';
+
+        if (location == '/profile') {
+          switch (auth.user?.role) {
+            case 'admin':
+              return '/admin/profile';
+            case 'provider':
+              return '/provider/profile';
+            default:
+              break;
+          }
+        }
 
         if (!auth.isAuthenticated && protected) {
           return '/auth/login';
@@ -120,6 +135,9 @@ class _AppState extends ConsumerState<App> {
           path: '/providers/:id',
           builder: (_, state) => ProviderDetailScreen(
             providerId: state.pathParameters['id'] ?? '',
+            seedProvider: state.extra is ProviderProfile
+                ? state.extra as ProviderProfile
+                : null,
           ),
         ),
         GoRoute(
@@ -152,6 +170,19 @@ class _AppState extends ConsumerState<App> {
         GoRoute(
           path: '/dashboard/admin',
           builder: (_, _) => const AdminDashboardScreen(),
+        ),
+        GoRoute(
+          path: '/dashboard/admin/providers/:id',
+          builder: (_, state) => AdminProviderDetailScreen(
+            providerId: state.pathParameters['id'] ?? '',
+            seedProvider: state.extra is ProviderProfile
+                ? state.extra as ProviderProfile
+                : null,
+          ),
+        ),
+        GoRoute(
+          path: '/admin/profile',
+          builder: (_, _) => const AdminProfileScreen(),
         ),
         GoRoute(path: '/profile', builder: (_, _) => const UserProfileScreen()),
       ],

@@ -127,12 +127,6 @@ class _SpecializationTabState extends ConsumerState<SpecializationTab> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const AppSectionHeader(
-                title: 'Layanan yang Anda kuasai',
-                subtitle:
-                    'Pilih spesialisasi yang benar-benar ingin Anda tampilkan di profil.',
-              ),
-              const SizedBox(height: 16),
               _ResponsiveTwoUp(
                 children: [
                   _SpecializationSummaryTile(

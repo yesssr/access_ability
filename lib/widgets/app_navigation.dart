@@ -3,6 +3,7 @@
 // Dependensi: GoRouter, Material NavigationBar, AppTheme.
 // Main Functions: AppBottomNavigation.
 // Side Effects: Navigasi route saat item bottom bar dipilih.
+// Update: Ditambahkan menu khusus untuk `admin` (Dashboard, Kelola Users, Profil).
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -76,6 +77,18 @@ class AppBottomNavigation extends StatelessWidget {
           selectedIcon: Icons.verified_user,
           label: 'Dashboard',
           route: '/dashboard/admin',
+        ),
+        _NavItem(
+          icon: Icons.people_outline,
+          selectedIcon: Icons.people,
+          label: 'Kelola Users',
+          route: '/dashboard/admin?tab=1',
+        ),
+        _NavItem(
+          icon: Icons.person_outline,
+          selectedIcon: Icons.person,
+          label: 'Profil',
+          route: '/admin/profile',
         ),
       ],
     };

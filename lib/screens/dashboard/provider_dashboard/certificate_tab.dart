@@ -172,12 +172,6 @@ class _CertificateTabState extends ConsumerState<CertificateTab> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const AppSectionHeader(
-                title: 'Dokumen profesional',
-                subtitle:
-                    'Simpan sertifikat untuk memperkuat kredibilitas profil Anda.',
-              ),
-              const SizedBox(height: 16),
               _ResponsiveTwoUp(
                 children: [
                   _CertificateHighlightTile(

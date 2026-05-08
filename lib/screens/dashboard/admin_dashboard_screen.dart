@@ -1,11 +1,12 @@
-// Tujuan: Menampilkan dashboard admin yang mengikuti isi website, yaitu entry hub verifikasi provider dan daftar provider yang menunggu review dengan hierarki warna dan posisi aksi yang konsisten.
+// Tujuan: Menampilkan dashboard admin dengan tab verifikasi provider dan tab kelola users (placeholder pengembangan), termasuk kartu pengajuan yang dapat ditekan untuk membuka detail.
 // Caller: GoRouter /dashboard/admin.
 // Dependensi: AuthProvider, ProviderRepository, AppBottomNavigation, model ProviderProfile, AppPage/AppSectionCard/AppMessageState, AppTheme.
 // Main Functions: AdminDashboardScreen.build, _loadProviders, _verify, _ActionCard.build, _VerificationCard.build.
-// Side Effects: GET /api/v1/providers dan PATCH /api/v1/providers/:id/verification, dengan tombol tolak di kiri dan verifikasi di kanan agar pola baca aksi lebih jelas.
+// Side Effects: GET /api/v1/providers dan PATCH /api/v1/providers/:id/verification, dengan tab query `?tab=1` untuk area kelola users yang masih bertahap.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../models/provider.dart';
 import '../../providers/app_providers.dart';
@@ -24,7 +25,12 @@ class AdminDashboardScreen extends ConsumerWidget {
         .getProviders(query: {'verifiedOnly': false, 'limit': 50, 'page': 1});
     return paginated.items
         .where(
-          (item) => item.verificationStatus != 'approved' && !item.isVerified,
+          (item) {
+            final status = item.verificationStatus.toLowerCase();
+            final alreadyVerified =
+                status == 'approved' || status == 'verified' || item.isVerified;
+            return !alreadyVerified;
+          },
         )
         .toList();
   }
@@ -58,17 +64,25 @@ class AdminDashboardScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tab =
+      int.tryParse(GoRouterState.of(context).uri.queryParameters['tab'] ?? '0') ??
+      0;
+    final activeTab = tab == 1 ? 1 : 0;
+    final onUserManagementTab = activeTab == 1;
+
     final auth = ref.watch(authProvider);
     final adminName = auth.user?.fullName.isNotEmpty == true
         ? auth.user!.fullName
         : 'Admin';
-    final verificationFuture = _loadProviders(ref);
+    final verificationFuture = onUserManagementTab
+      ? Future.value(const <ProviderProfile>[])
+      : _loadProviders(ref);
 
     return AppPage(
       appBar: AppBar(title: const Text('Admin Dashboard')),
-      bottomNavigationBar: const AppBottomNavigation(
+      bottomNavigationBar: AppBottomNavigation(
         role: AppNavRole.admin,
-        currentIndex: 0,
+        currentIndex: activeTab,
       ),
       child: FutureBuilder<List<ProviderProfile>>(
         future: verificationFuture,
@@ -99,12 +113,12 @@ class AdminDashboardScreen extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Admin Dashboard',
+                      'Ringkasan Pengajuan',
                       style: Theme.of(context).textTheme.headlineSmall,
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'Selamat datang, $adminName. Kelola verifikasi provider dan sistem dari sini.',
+                      'Selamat datang, $adminName. Pilih pengajuan provider untuk melihat detail verifikasi, sertifikat, dan data lokasi lengkap.',
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                   ],
@@ -121,96 +135,110 @@ class AdminDashboardScreen extends ConsumerWidget {
                       subtitle:
                           'Review dan verifikasi pengajuan provider yang menunggu.',
                       badge: '${providers.length} menunggu',
-                      active: true,
+                      active: !onUserManagementTab,
                     ),
                   ),
                   const SizedBox(width: 12),
-                  const Expanded(
+                  Expanded(
                     child: _ActionCard(
                       icon: Icons.people_alt_outlined,
                       tone: AppTheme.mutedInk,
-                      title: 'Manajemen Pengguna',
+                      title: 'Kelola Users',
                       subtitle:
-                          'Area pengelolaan pengguna akan hadir berikutnya.',
-                      badge: 'Segera hadir',
-                      active: false,
+                          'Modul manajemen akun akan tersedia setelah API final siap.',
+                      badge: onUserManagementTab ? 'Tahap pengembangan' : 'Preview',
+                      active: onUserManagementTab,
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 20),
-              AppSectionCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Verifikasi Provider',
-                                style: Theme.of(context).textTheme.titleLarge
-                                    ?.copyWith(fontWeight: FontWeight.w800),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Review dan verifikasi pengajuan provider yang masih menunggu.',
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                            ],
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: providers.isEmpty
-                                ? AppTheme.surface
-                                : const Color(0xFFEFF6FF),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            providers.isEmpty
-                                ? 'Tidak ada antrean'
-                                : '${providers.length} menunggu',
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(
-                                  fontWeight: FontWeight.w800,
-                                  color: providers.isEmpty
-                                      ? AppTheme.mutedInk
-                                      : AppTheme.info,
+              if (onUserManagementTab)
+                const AppSectionCard(
+                  child: AppMessageState(
+                    title: 'Kelola Users masih tahap pengembangan',
+                    message:
+                        'Tim sedang menyiapkan modul manajemen pengguna untuk admin. Versi berikutnya akan mencakup daftar akun, filter role, dan aksi moderasi.',
+                    icon: Icons.construction_rounded,
+                  ),
+                )
+              else
+                AppSectionCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Verifikasi Provider',
+                                  style: Theme.of(context).textTheme.titleLarge
+                                      ?.copyWith(fontWeight: FontWeight.w800),
                                 ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Review dan verifikasi pengajuan provider yang masih menunggu.',
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    if (providers.isEmpty)
-                      const AppMessageState(
-                        title: 'Tidak ada provider menunggu verifikasi',
-                        message:
-                            'Saat ada pendaftaran provider baru, daftar review akan muncul di sini.',
-                        icon: Icons.verified_user_outlined,
-                      )
-                    else
-                      for (final provider in providers) ...[
-                        _VerificationCard(
-                          provider: provider,
-                          onApprove: () =>
-                              _verify(context, ref, provider, 'approved'),
-                          onReject: () =>
-                              _verify(context, ref, provider, 'rejected'),
-                        ),
-                        if (provider != providers.last)
-                          const SizedBox(height: 12),
-                      ],
-                  ],
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: providers.isEmpty
+                                  ? AppTheme.surface
+                                  : const Color(0xFFEFF6FF),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              providers.isEmpty
+                                  ? 'Tidak ada antrean'
+                                  : '${providers.length} menunggu',
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    color: providers.isEmpty
+                                        ? AppTheme.mutedInk
+                                        : AppTheme.info,
+                                  ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      if (providers.isEmpty)
+                        const AppMessageState(
+                          title: 'Tidak ada provider menunggu verifikasi',
+                          message:
+                              'Saat ada pendaftaran provider baru, daftar review akan muncul di sini.',
+                          icon: Icons.verified_user_outlined,
+                        )
+                      else
+                        for (final provider in providers) ...[
+                          _VerificationCard(
+                            provider: provider,
+                            onTapDetail: () => context.push(
+                              '/dashboard/admin/providers/${provider.id}',
+                              extra: provider,
+                            ),
+                            onApprove: () =>
+                                _verify(context, ref, provider, 'approved'),
+                            onReject: () =>
+                                _verify(context, ref, provider, 'rejected'),
+                          ),
+                          if (provider != providers.last)
+                            const SizedBox(height: 12),
+                        ],
+                    ],
+                  ),
                 ),
-              ),
             ],
           );
         },
@@ -292,13 +320,31 @@ class _ActionCard extends StatelessWidget {
 class _VerificationCard extends StatelessWidget {
   const _VerificationCard({
     required this.provider,
+    required this.onTapDetail,
     required this.onApprove,
     required this.onReject,
   });
 
   final ProviderProfile provider;
+  final VoidCallback onTapDetail;
   final VoidCallback onApprove;
   final VoidCallback onReject;
+
+  String _locationLabel() {
+    final parts = <String>[
+      if ((provider.regencyName ?? '').trim().isNotEmpty)
+        provider.regencyName!.trim(),
+      if ((provider.provinceName ?? '').trim().isNotEmpty)
+        provider.provinceName!.trim(),
+    ];
+    if (parts.isNotEmpty) {
+      return parts.join(', ');
+    }
+    if (provider.baseLocationCity.trim().isNotEmpty) {
+      return provider.baseLocationCity;
+    }
+    return '-';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -320,67 +366,95 @@ class _VerificationCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppTheme.border),
-                ),
-                child: Center(
-                  child: Text(
-                    initials.isEmpty ? 'PR' : initials,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      color: AppTheme.brandDeep,
-                      fontWeight: FontWeight.w900,
-                    ),
+          // Top area is clickable to view detail. Buttons below are interactive
+          // and should not be covered by the gesture area.
+          InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: onTapDetail,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 56,
+                        height: 56,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: AppTheme.border),
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(16),
+                          child: provider.profileImageUrl != null &&
+                                  provider.profileImageUrl!.isNotEmpty
+                              ? Image.network(
+                                  provider.profileImageUrl!,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (ctx, err, stack) => _InitialsFallback(
+                                    initials: initials.isEmpty ? 'PR' : initials,
+                                  ),
+                                )
+                              : _InitialsFallback(
+                                  initials: initials.isEmpty ? 'PR' : initials,
+                                ),
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              provider.fullName,
+                              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '${provider.email ?? '-'} • ${_locationLabel()}',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              '${AppFormatters.toIdr(provider.pricePerHour)}/jam • ${provider.yearsExperience ?? 0} tahun pengalaman',
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                color: AppTheme.ink,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      provider.fullName,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${provider.email ?? '-'} • ${provider.baseLocationCity}',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '${AppFormatters.toIdr(provider.pricePerHour)}/jam • ${provider.yearsExperience ?? 0} tahun pengalaman',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppTheme.ink,
-                        fontWeight: FontWeight.w600,
-                      ),
+                  if (provider.specializations.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: provider.specializations
+                          .map((item) => Chip(label: Text(item.name)))
+                          .toList(),
                     ),
                   ],
-                ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Tekan kartu untuk melihat detail',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: AppTheme.mutedInk,
+                          fontStyle: FontStyle.italic,
+                        ),
+                  ),
+                ],
               ),
-            ],
-          ),
-          if (provider.specializations.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: provider.specializations
-                  .map((item) => Chip(label: Text(item.name)))
-                  .toList(),
             ),
-          ],
-          const SizedBox(height: 16),
+          ),
+          const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
@@ -405,6 +479,27 @@ class _VerificationCard extends StatelessWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _InitialsFallback extends StatelessWidget {
+  const _InitialsFallback({required this.initials});
+
+  final String initials;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: Colors.white,
+      alignment: Alignment.center,
+      child: Text(
+        initials,
+        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+          color: AppTheme.brandDeep,
+          fontWeight: FontWeight.w900,
+        ),
       ),
     );
   }

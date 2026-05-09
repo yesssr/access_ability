@@ -181,25 +181,26 @@ class _DashboardContent extends StatelessWidget {
           crossAxisCount: 2,
           mainAxisSpacing: 12,
           crossAxisSpacing: 12,
-          childAspectRatio: 1.18,
+          // increase height of tiles to avoid subtitle overflow on narrow screens
+          childAspectRatio: 0.80,
           children: const [
             _CategoryTile(
               icon: Icons.record_voice_over_rounded,
               title: 'Komunikasi',
               subtitle:
-                  'Layanan penerjemah bahasa isyarat dan dukungan komunikasi verbal.',
+              'Layanan penerjemah bahasa isyarat dan dukungan komunikasi verbal.',
             ),
             _CategoryTile(
               icon: Icons.diversity_3_rounded,
               title: 'Pendampingan',
               subtitle:
-                  'Dukungan aktivitas harian dan pendampingan di area publik.',
+              'Dukungan aktivitas harian dan pendampingan di area publik.',
             ),
             _CategoryTile(
               icon: Icons.accessible_rounded,
               title: 'Mobilitas',
               subtitle:
-                  'Transportasi ramah disabilitas dan bantuan mobilitas fisik.',
+              'Transportasi ramah disabilitas dan bantuan mobilitas fisik.',
             ),
             _CategoryTile(
               icon: Icons.psychology_rounded,

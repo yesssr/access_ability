@@ -983,7 +983,7 @@ class _ProviderBookingHub extends StatelessWidget {
       initialIndex: initialPanel.clamp(0, 1),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-        child: Column(
+        child: ListView(
           children: [
             AppHeroPanel(
               badge: 'Booking',
@@ -1014,12 +1014,11 @@ class _ProviderBookingHub extends StatelessWidget {
               historyCount: historyItems.length,
             ),
             const SizedBox(height: 20),
-            Expanded(
-              child: AppSectionCard(
-                padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+            AppSectionCard(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                     const AppSectionHeader(
                       title: 'Pusat booking provider',
                       subtitle:
@@ -1082,7 +1081,9 @@ class _ProviderBookingHub extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    Expanded(
+                    SizedBox(
+                      // constrain TabBarView so it can render inside a scrolling ListView
+                      height: MediaQuery.of(context).size.height * 0.55,
                       child: TabBarView(
                         children: [
                           _ProviderBookingPanelList(
@@ -1127,7 +1128,6 @@ class _ProviderBookingHub extends StatelessWidget {
                   ],
                 ),
               ),
-            ),
           ],
         ),
       ),
@@ -1155,32 +1155,41 @@ class _BookingSnapshotRow extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          child: _BookingSnapshotCard(
-            label: 'Request Aktif',
-            value: '$totalActive',
-            note: pendingCount > 0 ? '$pendingCount menunggu' : 'Siap ditinjau',
-            icon: Icons.inbox_rounded,
-            tone: AppTheme.accent,
+          child: SizedBox(
+            height: 180,
+            child: _BookingSnapshotCard(
+              label: 'Request Aktif',
+              value: '$totalActive',
+              note: pendingCount > 0 ? '$pendingCount menunggu' : 'Siap ditinjau',
+              icon: Icons.inbox_rounded,
+              tone: AppTheme.accent,
+            ),
           ),
         ),
         const SizedBox(width: 12),
         Expanded(
-          child: _BookingSnapshotCard(
-            label: 'Diterima',
-            value: '$acceptedCount',
-            note: 'Sedang berjalan',
-            icon: Icons.check_circle_rounded,
-            tone: AppTheme.brand,
+          child: SizedBox(
+            height: 180,
+            child: _BookingSnapshotCard(
+              label: 'Diterima',
+              value: '$acceptedCount',
+              note: 'Sedang berjalan',
+              icon: Icons.check_circle_rounded,
+              tone: AppTheme.brand,
+            ),
           ),
         ),
         const SizedBox(width: 12),
         Expanded(
-          child: _BookingSnapshotCard(
-            label: 'Riwayat',
-            value: '$historyCount',
-            note: '$completedCount selesai',
-            icon: Icons.history_rounded,
-            tone: AppTheme.info,
+          child: SizedBox(
+            height: 180,
+            child: _BookingSnapshotCard(
+              label: 'Riwayat',
+              value: '$historyCount',
+              note: '$completedCount selesai',
+              icon: Icons.history_rounded,
+              tone: AppTheme.info,
+            ),
           ),
         ),
       ],

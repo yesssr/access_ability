@@ -345,7 +345,6 @@ class _ProfileHero extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final compact = constraints.maxWidth < 380;
         return Container(
           padding: const EdgeInsets.all(22),
           decoration: BoxDecoration(
@@ -488,59 +487,44 @@ class _ProfileHero extends StatelessWidget {
                   ),
                 ),
                 child: Column(
-                  children: compact
-                      ? [
-                          _HeroInfoItem(
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: _HeroInfoItem(
                             label: 'Harga',
                             value: summary.priceLabel,
                           ),
-                          const SizedBox(height: 12),
-                          _HeroInfoItem(
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: _HeroInfoItem(
                             label: 'Pengalaman',
                             value: summary.experienceLabel,
                           ),
-                          const SizedBox(height: 12),
-                          _HeroInfoItem(label: 'Email', value: summary.email),
-                          const SizedBox(height: 12),
-                          _HeroInfoItem(label: 'Telepon', value: summary.phone),
-                        ]
-                      : [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: _HeroInfoItem(
-                                  label: 'Harga',
-                                  value: summary.priceLabel,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: _HeroInfoItem(
-                                  label: 'Pengalaman',
-                                  value: summary.experienceLabel,
-                                ),
-                              ),
-                            ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _HeroInfoItem(
+                            label: 'Email',
+                            value: summary.email,
                           ),
-                          const SizedBox(height: 12),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: _HeroInfoItem(
-                                  label: 'Email',
-                                  value: summary.email,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: _HeroInfoItem(
-                                  label: 'Telepon',
-                                  value: summary.phone,
-                                ),
-                              ),
-                            ],
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: _HeroInfoItem(
+                            label: 'Telepon',
+                            value: summary.phone,
                           ),
-                        ],
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
             ],

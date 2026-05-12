@@ -1,4 +1,4 @@
-// Tujuan: Menampilkan detail booking dengan konten yang lebih setara dengan website: ringkasan provider dengan foto, ringkasan pesanan, lokasi, status history yang jelas, review yang hanya bisa dibuat satu kali, dan pembatalan dengan tile ringkasan kecil yang konsisten terpusat, grid dua kolom yang lebih rapat di mobile, serta styling aksi destruktif yang lebih jelas.
+// Tujuan: Menampilkan detail booking fresh dengan konten yang lebih setara dengan website: ringkasan provider dengan foto, ringkasan pesanan, lokasi, status history yang jelas, review yang hanya bisa dibuat satu kali, dan pembatalan yang hanya muncul untuk status pending aktif.
 // Caller: GoRouter /bookings/:id.
 // Dependensi: BookingProvider, BookingRepository, AppFormatters, AppPage/AppSectionCard/AppStatusPill/AppMessageState, AppTheme, url_launcher.
 // Main Functions: _submitReview, _cancelBooking, _openMaps, _statusPresentation, _timelineTitle, build.
@@ -219,6 +219,22 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
     List<BookingStatusHistory> histories,
   ) {
     final terminalHistory = _latestTerminalHistory(booking, histories);
+    if (terminalHistory?.toStatus == 'rejected') {
+      return const _StatusPresentation(
+        label: 'Ditolak',
+        color: Color(0xFFDC2626),
+      );
+    }
+    if (terminalHistory?.toStatus == 'cancelled') {
+      final cancelledByProvider =
+          terminalHistory?.changedByUser?.role?.toLowerCase() == 'provider';
+      return _StatusPresentation(
+        label: cancelledByProvider ? 'Ditolak' : 'Dibatalkan',
+        color: cancelledByProvider
+            ? const Color(0xFFDC2626)
+            : AppTheme.mutedInk,
+      );
+    }
     if (booking.status == 'rejected') {
       return const _StatusPresentation(
         label: 'Ditolak',
@@ -248,6 +264,11 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
       }
     }
     return null;
+  }
+
+  bool _canUserCancel(Booking booking, List<BookingStatusHistory> histories) {
+    final terminalHistory = _latestTerminalHistory(booking, histories);
+    return booking.status == 'pending' && terminalHistory == null;
   }
 
   String _timelineTitle(BookingStatusHistory history) {
@@ -350,6 +371,7 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                               'provider')
                   ? 'Alasan penolakan'
                   : 'Alasan pembatalan';
+              final canUserCancel = _canUserCancel(booking, histories);
 
               return ListView(
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
@@ -392,6 +414,7 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                               cancellationTitle: cancellationTitle,
                               cancellationActorLabel: cancellationActorLabel,
                               googleMapsUrl: googleMapsUrl,
+                              canCancel: canUserCancel,
                               onCancel: _cancelling ? null : _cancelBooking,
                               onOpenMaps: googleMapsUrl != null
                                   ? () => _openMaps(booking)
@@ -432,6 +455,7 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                               cancellationTitle: cancellationTitle,
                               cancellationActorLabel: cancellationActorLabel,
                               googleMapsUrl: googleMapsUrl,
+                              canCancel: canUserCancel,
                               onCancel: _cancelling ? null : _cancelBooking,
                               onOpenMaps: googleMapsUrl != null
                                   ? () => _openMaps(booking)
@@ -690,6 +714,7 @@ class _BookingDetailBody extends StatelessWidget {
     required this.cancellationTitle,
     required this.cancellationActorLabel,
     required this.googleMapsUrl,
+    required this.canCancel,
     required this.onCancel,
     required this.onOpenMaps,
     required this.reviewSection,
@@ -705,6 +730,7 @@ class _BookingDetailBody extends StatelessWidget {
   final String cancellationTitle;
   final String? cancellationActorLabel;
   final String? googleMapsUrl;
+  final bool canCancel;
   final VoidCallback? onCancel;
   final VoidCallback? onOpenMaps;
   final Widget reviewSection;
@@ -851,7 +877,7 @@ class _BookingDetailBody extends StatelessWidget {
             ],
           ),
         ),
-        if (booking.status == 'pending') ...[
+        if (canCancel) ...[
           const SizedBox(height: 16),
           AppSectionCard(
             child: Row(

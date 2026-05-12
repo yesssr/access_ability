@@ -1,4 +1,4 @@
-// Tujuan: Menampilkan riwayat booking user dengan konten yang lebih setara dengan website, termasuk filter status, CTA booking baru, indikator booking yang sudah dinilai, dan kartu booking yang lebih informatif dengan navigasi detail yang tetap menjaga back stack.
+// Tujuan: Menampilkan riwayat booking user dengan konten yang lebih setara dengan website, termasuk filter status, CTA booking baru, indikator booking yang sudah dinilai, dan kartu booking yang lebih informatif dengan navigasi detail fresh yang tetap menjaga back stack.
 // Caller: GoRouter /bookings.
 // Dependensi: booking_provider, AppBottomNavigation, AppPage/AppSectionCard/AppMessageState, AppTheme, AppFormatters.
 // Main Functions: BookingListScreen.build, _BookingHistoryCard.build, _statusConfig.
@@ -195,7 +195,10 @@ class BookingListScreen extends ConsumerWidget {
                         isReviewed:
                             reviewedIdsAsync.valueOrNull?.contains(item.id) ??
                             false,
-                        onTap: () => context.push('/bookings/${item.id}'),
+                        onTap: () {
+                          ref.invalidate(bookingDetailProvider(item.id));
+                          context.push('/bookings/${item.id}');
+                        },
                       ),
                   ],
                 );

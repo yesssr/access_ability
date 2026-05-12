@@ -9,7 +9,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../providers/auth_provider.dart';
-import '../../theme/app_theme.dart';
 import '../../widgets/auth_ui.dart';
 import '../../widgets/app_ui.dart';
 import '../../widgets/custom_form_fields.dart';

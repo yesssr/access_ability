@@ -6,6 +6,7 @@ Main Functions: Deklarasi application, activity launcher, query intent, permissi
 Side Effects: Mengizinkan aplikasi meminta akses kamera saat user memilih ambil foto dari perangkat, akses lokasi saat user memilih titik booking dari GPS perangkat, dan menampilkan nama aplikasi yang lebih ramah di launcher Android.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
@@ -23,6 +24,12 @@ Side Effects: Mengizinkan aplikasi meminta akses kamera saat user memilih ambil 
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
             android:hardwareAccelerated="true"
             android:windowSoftInputMode="adjustResize">
+            <meta-data
+                android:name="com.google.firebase.messaging.default_notification_channel_id"
+                android:value="access_ability_notifications" />
+            <meta-data
+                android:name="com.google.firebase.messaging.default_notification_icon"
+                android:resource="@mipmap/ic_launcher" />
             <!-- Specifies an Android theme to apply to this Activity as soon as
                  the Android process has started. This theme is visible to the user
                  while the Flutter UI initializes. After that, this theme continues

@@ -1,14 +1,17 @@
-// Tujuan: Konfigurasi router, theme global, dan shell aplikasi dengan redirect auth berbasis role.
+// Tujuan: Konfigurasi router, theme global, sinkronisasi push notification, dan shell aplikasi dengan redirect auth berbasis role.
 // Caller: main.dart sebagai root widget app.
-// Dependensi: GoRouter, authProvider, AppTheme, seluruh screen utama.
+// Dependensi: GoRouter, authProvider, pushNotificationServiceProvider, AppTheme, seluruh screen utama.
 // Main Functions: AppState.initState, _buildRouter, redirect route guard, build.
 // Side Effects: Mengarahkan user ke login/dashboard sesuai status auth saat navigasi tanpa me-reset route aktif saat state auth berubah, sambil memberi ruang untuk flow transisi pasca-register yang dikelola screen.
+
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'models/provider.dart';
+import 'providers/app_providers.dart';
 import 'providers/auth_provider.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/register_provider/register_provider_screen.dart';
@@ -40,6 +43,7 @@ class _AppState extends ConsumerState<App> {
   late final ValueNotifier<int> _routerRefreshNotifier;
   late final GoRouter _router;
   ProviderSubscription<AuthState>? _authSubscription;
+  StreamSubscription<String>? _notificationTapSubscription;
 
   String _dashboardPathForRole(String? role) {
     switch (role) {
@@ -60,16 +64,96 @@ class _AppState extends ConsumerState<App> {
     _authSubscription = ref.listenManual<AuthState>(
       authProvider,
       (previous, next) {
-      _routerRefreshNotifier.value++;
+        _routerRefreshNotifier.value++;
+        if (next.isAuthenticated) {
+          unawaited(_syncPushNotificationToken());
+        }
       },
     );
+
+    Future.microtask(() async {
+      await ref.read(pushNotificationServiceProvider).initialize();
+      if (ref.read(authProvider).isAuthenticated) {
+        await _syncPushNotificationToken();
+      }
+
+      final initialRoute =
+          ref.read(pushNotificationServiceProvider).consumePendingInitialRoute();
+      if (initialRoute != null && initialRoute.isNotEmpty) {
+        _handleNotificationTap(initialRoute);
+      }
+
+      _notificationTapSubscription =
+          ref.read(pushNotificationServiceProvider).notificationTapStream.listen(
+            _handleNotificationTap,
+          );
+    });
   }
 
   @override
   void dispose() {
+    _notificationTapSubscription?.cancel();
     _authSubscription?.close();
     _routerRefreshNotifier.dispose();
     super.dispose();
+  }
+
+  Future<void> _syncPushNotificationToken() async {
+    await ref.read(pushNotificationServiceProvider).registerCurrentDevice();
+  }
+
+  void _handleNotificationTap(String route) {
+    final normalizedRoute = _normalizeNotificationRoute(route);
+    if (normalizedRoute.isEmpty) {
+      return;
+    }
+    _router.go(normalizedRoute);
+  }
+
+  String _normalizeNotificationRoute(String route) {
+    final trimmed = route.trim();
+
+    if (trimmed.isEmpty) {
+      return '';
+    }
+
+    if (trimmed.startsWith('http')) {
+      return '/';
+    }
+
+    if (trimmed.startsWith('/dashboard/user/booking/')) {
+      final segments = Uri.tryParse(trimmed)?.pathSegments ?? const [];
+      final bookingId = segments.isNotEmpty ? segments.last : '';
+      return bookingId.isEmpty ? '/bookings' : '/bookings/$bookingId';
+    }
+
+    if (trimmed == '/dashboard/user/bookings') {
+      return '/bookings';
+    }
+
+    if (trimmed == '/dashboard/provider/profil' ||
+        trimmed == '/dashboard/provider/profile') {
+      return '/provider/profile';
+    }
+
+    if (trimmed == '/dashboard/provider/permintaan-booking' ||
+        trimmed == '/dashboard/provider/bookings') {
+      return '/dashboard/provider';
+    }
+
+    if (trimmed == '/dashboard/user') {
+      return '/dashboard/user';
+    }
+
+    if (trimmed == '/dashboard/provider') {
+      return '/dashboard/provider';
+    }
+
+    if (trimmed.startsWith('/bookings/')) {
+      return trimmed;
+    }
+
+    return trimmed;
   }
 
   GoRouter _buildRouter() {

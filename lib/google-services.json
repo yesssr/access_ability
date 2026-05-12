@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "383661001095",
+    "project_id": "access-ability-3d352",
+    "storage_bucket": "access-ability-3d352.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:383661001095:android:f6cd794f124a6677042b22",
+        "android_client_info": {
+          "package_name": "com.example.access_ability"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD28_jmt8YUEIGtQSqjijr1TTzFvbLHkLs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

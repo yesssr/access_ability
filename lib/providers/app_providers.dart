@@ -13,6 +13,7 @@ import '../services/api_client.dart';
 import '../services/auth_service.dart';
 import '../services/booking_service.dart';
 import '../services/provider_service.dart';
+import '../services/push_notification_service.dart';
 import '../storage/cache_service.dart';
 import '../storage/secure_storage.dart';
 import '../config/provider_api_config.dart';
@@ -63,6 +64,13 @@ final providerServiceProvider = Provider<ProviderService>((ref) {
 
 final bookingServiceProvider = Provider<BookingService>((ref) {
   return BookingService(ref.watch(apiClientProvider));
+});
+
+final pushNotificationServiceProvider = Provider<PushNotificationService>((ref) {
+  return PushNotificationService(
+    ref.watch(apiClientProvider),
+    ref.watch(secureStorageProvider),
+  );
 });
 
 final authRepositoryProvider = Provider<AuthRepository>((ref) {

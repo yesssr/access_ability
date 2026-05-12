@@ -2,7 +2,7 @@
 // Caller: app router, auth screens, profile screen.
 // Dependensi: AuthRepository via app_providers.
 // Main Functions: AuthNotifier.initialize/login/loginWithGoogleMobile/registerUser/registerProvider/updateCurrentUser/logout/clearFieldError/clearErrors.
-// Side Effects: Memicu HTTP auth/profile melalui repository dan update state UI; registrasi provider sukses tidak langsung membuat sesi login aktif, dan operasi auth menjaga state initialized agar router tidak melempar user ke landing saat error backend terjadi.
+// Side Effects: Memicu HTTP auth/profile melalui repository, sinkronisasi push notification device token lewat service, dan update state UI; registrasi provider sukses tidak langsung membuat sesi login aktif, dan operasi auth menjaga state initialized agar router tidak melempar user ke landing saat error backend terjadi.
 
 import 'dart:io';
 
@@ -217,6 +217,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   Future<void> logout() async {
+    await ref.read(pushNotificationServiceProvider).unregisterCurrentUserDevices();
     await ref.read(authRepositoryProvider).logout();
     state = const AuthState(initialized: true);
   }
